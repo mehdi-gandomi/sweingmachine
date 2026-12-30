@@ -1,6 +1,4 @@
 <x-filament-panels::page>
-<script>(function(){function collapseSidebar(){try{var store=window.Alpine&&Alpine.store('sidebar');if(store&&store.isOpen&&window.innerWidth>1024){store.close();return;}}catch(e){}var btn=document.querySelector('[x-on\\:click*="sidebar"]')||document.querySelector('.fi-sidebar-close-btn,.fi-topbar-close-sidebar-btn');if(btn&&window.innerWidth>1024)btn.click();}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(collapseSidebar,300)});else setTimeout(collapseSidebar,300);})();</script>
-
 <style>
 .support-inbox{display:grid;gap:16px;min-width:0}
 .support-inbox .dadban-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;white-space:normal}
@@ -23,7 +21,9 @@
 .support-inbox dadban-inbox{font-size:13px}
 @media(max-width:860px){.support-inbox .workspace{grid-template-columns:minmax(0,1fr)}.support-inbox .queue{max-height:27dvh}.support-inbox .dadban-card{padding:12px}}
 </style>
-<div wire:poll.5s class="dadban-card" dir="rtl" style="display:flex;gap:12px;align-items:center;justify-content:space-between">
+<div wire:loading.delay class="dadban-card" role="status" dir="rtl">{{ __('inbox.loading') }}</div>
+<div id="inbox-load-error" class="dadban-card" role="alert" dir="rtl" hidden>{{ __('inbox.load_error') }} <button type="button" class="dadban-btn" onclick="location.reload()">{{ __('inbox.retry') }}</button></div>
+<div wire:poll.15s class="dadban-card" dir="rtl" style="display:flex;gap:12px;align-items:center;justify-content:space-between">
     <strong><span id="waiting-count">{{ $this->waitingCount() }}</span> {{ __('inbox.waiting_count') }}</strong>
     <button type="button" class="dadban-btn" onclick="window.__enableOperatorNotify && window.__enableOperatorNotify()">{{ __('inbox.enable_browser') }}</button>
 </div>
@@ -34,6 +34,7 @@
 (function(){let last=parseInt(document.getElementById('waiting-count')?.textContent||'0',10);
 window.__enableOperatorNotify=function(){if('Notification' in window)Notification.requestPermission();};
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();o.stop(c.currentTime+0.18);}catch(e){}}
+document.addEventListener('livewire:init',function(){Livewire.hook('request',function({fail}){const t=setTimeout(function(){const e=document.getElementById('inbox-load-error');if(e)e.hidden=false;},20000);fail(function(){clearTimeout(t);const e=document.getElementById('inbox-load-error');if(e)e.hidden=false;});});});
 setInterval(function(){const el=document.getElementById('waiting-count');if(!el)return;const n=parseInt(el.textContent||'0',10);
 document.title=(n>0?'('+n+') ':'')+document.title.replace(/^\(\d+\) /,'');
 if(n>last){beep();if('Notification' in window&&Notification.permission==='granted')new Notification(@json(__('inbox.new_waiting')));}
@@ -58,7 +59,7 @@ last=n;},3000);})();
 </div>
 <div class="dadban-actions">
 @foreach(['all'=>'view_all','mine'=>'view_mine','waiting'=>'view_waiting','bot'=>'view_bot','done'=>'view_done'] as $v=>$label)
-<button type="button" aria-pressed="{{ $inboxView === $v ? 'true' : 'false' }}" wire:click="setView('{{ $v }}')" @class(['dadban-btn' => $inboxView === $v])>{{ __('ui.muchat.'.$label) }}@php($counts = $this->tabCounts())@if(($counts[$v] ?? 0) > 0) <span aria-label="{{ $counts[$v] }}">({{ $counts[$v] }})</span>@endif</button>
+<button type="button" aria-pressed="{{ $inboxView === $v ? 'true' : 'false' }}" wire:click="setView('{{ $v }}')" @class(['dadban-btn' => $inboxView === $v])>{{ __('ui.muchat.'.$label) }}</button>
 @endforeach</div>
 @php($selected = $this->chat())
 <details>
@@ -151,7 +152,6 @@ last=n;},3000);})();
 @endif
 @unless($locked)
 <div x-data>
-<div class="dadban-actions" aria-label="emoji">@foreach(['🙂','🙏','👍','❤️','😊'] as $emoji)<button type="button" x-on:click="$wire.set('replyText', ($wire.replyText || '') + '{{ $emoji }}')">{{ $emoji }}</button>@endforeach</div>
 <label>{{ __('ui.desk.s58') }}<textarea wire:model="replyText" rows="3" class="dadban-input" style="width:100%" aria-keyshortcuts="Control+Enter Meta+Enter" x-on:keydown.enter="if (($event.ctrlKey || $event.metaKey) && !$event.isComposing && !$event.repeat && $el.value.trim()) { $event.preventDefault(); $refs.sendReply.click() }"></textarea></label>
 @error('replyText')<p role="alert">{{ $message }}</p>@enderror
 <div class="dadban-actions">

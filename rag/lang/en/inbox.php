@@ -25,5 +25,8 @@ return [
     'visitor' => 'Visitor',
     'channel' => 'Channel',
     'tags' => 'Tags',
+    'loading' => 'Loading conversations…',
+    'load_error' => 'Loading conversations timed out or failed. Check the connection and services.',
+    'retry' => 'Retry',
     'created' => 'Started',
 ];

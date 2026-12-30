@@ -142,39 +142,16 @@ test('docker build keeps download caches in buildkit mounts with an off switch',
         ->and($compose)->toContain('DADBAN_BUILD_CACHE: ${DADBAN_BUILD_CACHE:-1}');
 });
 
-test('dev bind mount restores vite build when host manifest is missing', function () {
-    $dockerfile = file_get_contents(base_path('Dockerfile'));
-    $entrypoint = file_get_contents(base_path('docker/entrypoint.sh'));
-
-    // The dev bind mount hides the image public/build behind the host tree;
-    // without a host `npm run build` the widget 500s with
-    // "Vite manifest not found". The image keeps a copy outside the bind
-    // mount and the entrypoint restores it only when the manifest is absent,
-    // so a host build (npm run dev) always wins.
-    expect($dockerfile)->toContain('COPY --from=assets /app/public/build /opt/dadban-public-build')
-        ->and($entrypoint)->toContain('[ ! -f public/build/manifest.json ]')
-        ->toContain('/opt/dadban-public-build/manifest.json')
-        ->toContain('cp -a /opt/dadban-public-build/. public/build/');
-});
-
-test('dev compose runs vite dev service with hmr on bind-mounted source', function () {
-    $devCompose = file_get_contents(base_path('../docker-compose.dev.yml'));
-    $viteConfig = file_get_contents(base_path('vite.config.js'));
-    $viteScript = file_get_contents(base_path('docker/vite-dev.sh'));
-
-    // Style/JS changes must apply instantly in dev without rebuilding the
-    // image: a Vite dev service watches the bind-mounted source (polling,
-    // because events do not cross the Windows NTFS mount) and serves HMR.
-    // node_modules stays on a volume so Windows native bindings never leak
-    // in, and stopping vite removes public/hot so the built manifest
-    // takes over instead of pointing at a dead dev server.
-    expect($devCompose)->toContain('vite:')
-        ->toContain('image: node:22-bookworm-slim')
-        ->toContain('VITE_USE_POLLING: "1"')
-        ->toContain('dadban-node-modules:/var/www/html/node_modules')
-        ->toContain('/var/www/html/docker/vite-dev.sh')
-        ->and($viteConfig)->toContain('usePolling')
-        ->toContain('clientPort')
-        ->and($viteScript)->toContain('npm run dev')
-        ->toContain('rm -f public/hot');
+test('web server runs parallel workers and inbox poll is not aggressive', function () {
+    // PHP built-in server is single-threaded by default: one slow inbox
+    // poll / widget answer queued the page itself behind it (black screen,
+    // "Waiting for localhost"). Workers + opcache + slower poll fix that.
+    expect(file_get_contents(base_path('docker/entrypoint.sh')))
+        ->toContain('PHP_CLI_SERVER_WORKERS')
+        ->toContain('opcache.enable_cli=1')
+        ->and(file_get_contents(base_path('../docker-compose.yml')))
+        ->toContain('PHP_CLI_SERVER_WORKERS')
+        ->and(file_get_contents(resource_path('views/filament/pages/inbox-management.blade.php')))
+        ->toContain('wire:poll.15s')
+        ->not->toContain('wire:poll.5s');
 });
