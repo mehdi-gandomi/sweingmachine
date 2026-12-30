@@ -190,6 +190,16 @@ class InboxManagement extends Page
         ], ['user_id'], ['available', 'last_seen_at', 'updated_at']);
     }
 
+    public function tabCounts(): array
+    {
+        $base = Consultation::where('bot_id', $this->botId);
+        return [
+            'waiting' => (clone $base)->where('state', 'waiting')->count(),
+            'mine' => (clone $base)->where('operator_id', auth()->id())->where('status', '!=', 'resolved')->count(),
+            'all' => (clone $base)->where('status', '!=', 'resolved')->count(),
+        ];
+    }
+
     public function waitingCount(): int
     {
         return Consultation::whereIn('bot_id', $this->visibleBots()->select('id'))
