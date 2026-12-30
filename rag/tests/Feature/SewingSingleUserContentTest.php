@@ -27,7 +27,7 @@ test('panel is single user: no team invite, no team members, no workspace switch
         ->assertDontSee('اعضای تیم')->assertDontSee('فضای کاری')->assertDontSee('دادبان');
     $this->get('/admin/team-management')->assertNotFound();
     $this->get('/admin/inbox-management')->assertOk();
-    $this->get('/admin/users-management')->assertOk();
+    $this->get('/admin/users')->assertOk();
 });
 
 test('articles and tutorials have separate panel sections and public list pages', function () {

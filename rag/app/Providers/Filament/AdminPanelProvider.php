@@ -27,7 +27,8 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()->brandName(__('ui.brand'))->databaseNotifications()
+            ->login()
+            ->homeUrl(fn (): string => \App\Filament\Pages\Dashboard::getUrl())->brandName(__('ui.brand'))->databaseNotifications()
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => Blade::render(<<<'HTML'
                 <style>
                 @font-face{font-family:Vazirmatn;src:url('/fonts/vazir.woff2') format('woff2');font-display:swap}
