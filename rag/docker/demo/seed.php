@@ -11,11 +11,11 @@ if (config('database.default') !== 'sqlite' || config('database.connections.sqli
 }
 $bot = LegalSetting::findOrFail(1);
 $bot->update([
-    'name' => 'دادبان | دفتر نمونه',
+    'name' => 'راهنمای چرخ خیاطی | نمونه',
     'enabled' => true, 'provider' => 'avalai', 'model' => 'gpt-4o-mini', 'stream' => true,
     'embedding_model' => null, 'dadras' => false,
-    'instructions' => 'فقط بر اساس راهنمای دفتر فرضی پاسخ بده. این دمو مشاوره حقوقی نیست. برای موارد نامشخص حدس نزن.',
-    'welcome' => 'سلام! این نسخهٔ آزمایشی دفتر فرضی دادبان است. بپرسید «ساعت کاری دفتر چیه؟» یا با پیام صوتی درباره مدارک اجاره سؤال کنید. اطلاعات شخصی نفرستید. پشتیبان زنده در این نسخه فعال نیست.',
+    'instructions' => 'فقط بر اساس منابع چرخ خیاطی پاسخ بده. برای موارد نامشخص حدس نزن و به پشتیبان انسانی ارجاع بده.',
+    'welcome' => 'سلام! این نسخهٔ آزمایشی راهنمای چرخ خیاطی است. دربارهٔ عیب‌یابی یا خرید چرخ خیاطی بپرسید. اطلاعات شخصی نفرستید.',
 ]);
 foreach (require __DIR__.'/samples.php' as $title => $body) {
     $bot->sources()->updateOrCreate(['title' => $title], ['body' => $body, 'url' => '', 'active' => true]);

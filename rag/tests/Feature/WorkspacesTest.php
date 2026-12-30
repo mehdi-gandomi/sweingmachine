@@ -32,23 +32,9 @@ test('full demo binds the landing and public chat to the customer workspace only
     $this->get('/')->assertOk();
 });
 
-test('installer provisions a generic workspace and can switch without sharing its bots', function () {
-    $owner = User::factory()->create(['legal_admin' => true]);
-    $this->actingAs($owner);
-    $initial = $owner->ensureOrganization();
-    Livewire::test(BotHome::class)->set('workspaceName', 'تیم دوم')->call('createWorkspace')->assertRedirect('/admin/bot-home');
-    $second = Organization::where('name', 'تیم دوم')->sole();
-    expect($second->bots()->count())->toBe(1)->and((bool) $second->bots()->sole()->dadras)->toBeFalse();
-    $this->withSession(['workspace_id' => $second->id])->get('/admin/bot-home')->assertOk()->assertSee('پشتیبانی');
-    $this->postJson('/admin/1/socket')->assertNotFound();
-    $other = Organization::create(['name' => 'Third', 'slug' => 'third']);
-    Livewire::test(BotHome::class)->call('switchWorkspace', $other->id)->assertForbidden();
-    Livewire::test(BotHome::class)->call('switchWorkspace', $initial->id)->assertRedirect('/admin/bot-home');
-});
-
 test('when the monthly quota is reached new chats reach the human queue', function () {
     Queue::fake();
-    $org = Organization::where('slug', 'dadban')->firstOrFail();
+    $org = Organization::where('slug', 'sewing-guide')->firstOrFail();
     $org->update(['monthly_conversation_quota' => 1]);
     $this->withToken(str_repeat('c', 64));
     $first = $this->postJson('/api/widget/1', ['text' => 'سلام', 'external' => false])->assertOk()->json('id');

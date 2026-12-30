@@ -1,8 +1,8 @@
-# Dadban local stack:  docker compose up --build
+# Sewing guide local stack:  docker compose up --build
 # Landing: http://localhost:8078   Reverb: 127.0.0.1:8088
 # Host ports are configurable in the root .env (APP_FORWARD_PORT,
 # REVERB_FORWARD_PORT, DB_FORWARD_PORT, REDIS_FORWARD_PORT) and default to
-# values that do not collide with a Dadban stack on the same machine
+# values that do not collide with another stack on the same machine
 # (8077/8087/5432/6379). Container-internal ports stay unchanged.
 # Vector DB: PostgreSQL + pgvector (service "db", data in dadban-pgdata volume).
 # DB_PASSWORD comes from the shell / root .env; the default below is LOCAL ONLY
@@ -11,7 +11,7 @@
 # One shared image for app/queue/reverb/scheduler. Only "app" carries the
 # build section: when every service had an identical build, compose still
 # built each target separately on a slow connection. The other services
-# reuse the dadban:latest image that app builds.
+# reuse the app image that app builds.
 x-dadban: &dadban
   image: dadban:latest
   env_file:

@@ -13,17 +13,17 @@ return new class extends Migration
         Schema::create('legal_settings', function (Blueprint $t) {
             $t->text('instructions')->nullable();
             $t->boolean('enabled')->default(true);
-            $t->string('name')->default('دادبان');
+            $t->string('name')->default('راهنمای چرخ خیاطی');
             $t->string('color')->default('#18564c');
-            $t->string('welcome')->default('سلام، دربارهٔ کدام قانون سؤال دارید؟');
+            $t->string('welcome')->default('سلام، دربارهٔ چرخ خیاطی چه کمکی از دستم برمی‌آید؟');
             $t->text('origins')->nullable();
             $t->id();
-            $t->boolean('dadras')->default(true);
+            $t->boolean('dadras')->default(false);
             $t->string('provider')->default('avalai');
             $t->string('model')->nullable();
             $t->timestamps();
         });
-        DB::table('legal_settings')->insert(['name' => 'دادبان']);
+        DB::table('legal_settings')->insert(['name' => 'راهنمای چرخ خیاطی', 'dadras' => false]);
         Schema::create('legal_sources', function (Blueprint $t) {
             $t->foreignId('bot_id')->constrained('legal_settings');
             $t->id();

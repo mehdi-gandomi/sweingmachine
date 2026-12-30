@@ -1,4 +1,4 @@
-# Dadban development override: live code without rebuilding the image.
+# Sewing guide development override: live code without rebuilding the image.
 #
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 #

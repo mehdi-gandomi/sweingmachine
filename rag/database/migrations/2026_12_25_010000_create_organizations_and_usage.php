@@ -49,8 +49,8 @@ return new class extends Migration
         // Backfill: one default organization owns existing bots, and
         // existing legal admins become its owners.
         $orgId = DB::table('organizations')->insertGetId([
-            'name' => 'دادبان',
-            'slug' => 'dadban',
+            'name' => 'راهنمای چرخ خیاطی',
+            'slug' => 'sewing-guide',
             'created_at' => now(),
             'updated_at' => now(),
         ]);

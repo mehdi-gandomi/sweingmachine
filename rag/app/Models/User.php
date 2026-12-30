@@ -14,13 +14,14 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, HasRoles, Notifiable;
 
     public function organizations(): BelongsToMany
     {
@@ -63,7 +64,7 @@ class User extends Authenticatable implements FilamentUser
         abort_unless($this->legal_admin, 403);
 
         return DB::transaction(function () {
-            $default = Organization::where('slug', 'dadban')->lockForUpdate()->firstOrFail();
+            $default = Organization::where('slug', 'sewing-guide')->lockForUpdate()->firstOrFail();
             $org = $this->organizations()->orderBy('organizations.id')->first();
             if ($org) {
                 return $org;
@@ -89,7 +90,7 @@ class User extends Authenticatable implements FilamentUser
             return false;
         }
 
-        return $this->ensureOrganization()->slug === 'dadban' && $this->hasWorkspaceRole('owner');
+        return $this->ensureOrganization()->slug === 'sewing-guide' && $this->hasWorkspaceRole('owner');
     }
 
     public function canAccessPanel(Panel $panel): bool

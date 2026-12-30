@@ -3,7 +3,6 @@
 namespace App\Filament\Pages;
 
 use App\Models\LegalSetting;
-use App\Services\OnboardingService;
 use App\Services\SewingBotTemplate;
 use BackedEnum;
 use Filament\Notifications\Notification;
@@ -20,33 +19,11 @@ class BotHome extends Page
 
     protected string $view = 'filament.pages.bot-home';
 
-    public string $workspaceName = '';
-
-    public string $template = 'general';
-
-    public function switchWorkspace(int $id): void
-    {
-        abort_unless(auth()->user()->belongsToOrganization($id), 403);
-        session()->put('workspace_id', $id);
-        $this->redirect('/admin/bot-home');
-    }
-
     public function createSewingBot(): void
     {
         $org = auth()->user()->ensureOrganization();
         app(SewingBotTemplate::class)->create($org);
         Notification::make()->title(__('media.sewing_created'))->success()->send();
-    }
-
-    public function createWorkspace(): void
-    {
-        abort_unless(auth()->user()->managesInstallation(), 403);
-        $this->validate([
-            'workspaceName' => 'required|string|max:90',
-            'template' => 'required|in:general,shop,clinic,legal',
-        ]);
-        $workspace = app(OnboardingService::class)->createOrganization(auth()->user(), trim($this->workspaceName), $this->template);
-        $this->switchWorkspace($workspace->id);
     }
 
     public static function getNavigationLabel(): string

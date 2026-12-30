@@ -150,6 +150,58 @@ class SewingBotTemplate
                 ]);
             }
         }
+
+
+        // Extra labelled samples: image article, video tutorial and
+        // image-step tutorial, all from ready-made shipped assets.
+        $extraArticles = [
+            ['title' => 'نمونه: انتخاب سوزن مناسب هر پارچه', 'summary' => 'سوزن اشتباه علت پاره‌شدن نخ و جا انداختن بخیه است.',
+                'body' => "## انتخاب سوزن (نمونه)\n\nبرای پارچهٔ معمولی سوزن ۹۰، برای نازک ۷۰ تا ۸۰ و برای جین و ضخیم ۱۰۰ تا ۱۱۰ مناسب است. برای پارچهٔ کشی سوزن بال‌پوینت بگیر. سوزن کند یا خم را همان لحظه عوض کن.",
+                'category' => 'نگهداری', 'tags' => 'نمونه، سوزن، پارچه', 'cover' => 'needle-oiling.png'],
+            ['title' => 'نمونه: راهنمای خرید چرخ خیاطی خانگی', 'summary' => 'بودجه، ضخامت پارچه و حجم کار، سه معیار اصلی خرید است.',
+                'body' => "## خرید چرخ خانگی (نمونه)\n\nاول کاربرد و بودجه را مشخص کن، بعد ضخامت پارچه و حجم کار روزانه را. قیمت و موجودی فقط از کاتالوگ روز فروشگاه گفته می‌شود.",
+                'category' => 'خرید', 'tags' => 'نمونه، خرید، خانگی', 'cover' => 'infographic.png'],
+        ];
+        foreach ($extraArticles as $data) {
+            if (! KnowledgeArticle::where('bot_id', $bot->id)->where('title', $data['title'])->exists()) {
+                $cover = $data['cover'];
+                unset($data['cover']);
+                $manager->saveArticle($bot, $data + ['status' => 'published'], null,
+                    ['path' => $this->asset($cover), 'mime' => 'image/png', 'name' => $cover, 'type' => 'image']);
+            }
+        }
+        $extraTutorials = [
+            ['title' => 'نمونه: نخ‌کشی درست چرخ خیاطی', 'description' => 'مسیر نخ از قرقره تا سوزن، مرحله‌به‌مرحله با تصویر.',
+                'category' => 'آموزش پایه', 'tags' => 'نمونه، نخ‌کشی، کشش نخ', 'video' => false,
+                'steps' => [
+                    ['title' => 'قرقره و راهنمای اول', 'body' => 'نخ را از قرقره از راهنمای بالای چرخ رد کن.', 'media' => 'thread-path.png'],
+                    ['title' => 'دیسک کشش و اهرم نخ', 'body' => 'نخ را از دیسک کشش و اهرم نخ رد کن؛ پایه بالا باشد.', 'media' => 'thread-path.png'],
+                    ['title' => 'سوزن و تست', 'body' => 'نخ را از جلوی سوزن رد کن و روی پارچهٔ اضافه تست کن.', 'media' => 'needle-oiling.png'],
+                ]],
+            ['title' => 'نمونه: تنظیم تسمه با فیلم', 'description' => 'همان آموزش تسمه، این بار با فیلم نمونه و تایم‌استمپ هر مرحله.',
+                'category' => 'عیب‌یابی', 'tags' => 'نمونه، تسمه، فیلم', 'video' => true,
+                'steps' => [
+                    ['title' => 'قطع برق', 'body' => 'چرخ را خاموش و از برق جدا کن.', 'video_start' => 0, 'video_end' => 4, 'media' => 'step1-power-off.png'],
+                    ['title' => 'تنظیم پیچ موتور', 'body' => 'پیچ سمت راست موتور را شل کن و موتور را عقب بکش.', 'video_start' => 4, 'video_end' => 8, 'media' => 'step2-motor-belt.png'],
+                    ['title' => 'تست نهایی', 'body' => 'پیچ را محکم کن و با سرعت کم تست کن.', 'video_start' => 8, 'video_end' => 12, 'media' => 'step3-test.png'],
+                ]],
+        ];
+        foreach ($extraTutorials as $data) {
+            if (KnowledgeTutorial::where('bot_id', $bot->id)->where('title', $data['title'])->exists()) {
+                continue;
+            }
+            $steps = array_map(fn ($s) => [
+                'title' => $s['title'], 'body' => $s['body'],
+                'video_start' => $s['video_start'] ?? null, 'video_end' => $s['video_end'] ?? null,
+                'media' => [['path' => $this->asset($s['media']), 'mime' => 'image/png', 'name' => $s['media'], 'type' => 'image']],
+            ], $data['steps']);
+            $video = $data['video'] ? $this->sampleVideo() : null;
+            app(TutorialManager::class)->save($bot, [
+                'title' => $data['title'], 'description' => $data['description'],
+                'category' => $data['category'], 'tags' => $data['tags'],
+                'model_name' => 'مدل نمونه', 'active' => true, 'status' => 'published',
+            ], $steps, $video ? ['path' => $video, 'mime' => 'video/mp4', 'name' => 'belt-tutorial.mp4', 'type' => 'video'] : null);
+        }
     }
 
     /** Realistic-looking sample catalog, clearly labelled «نمونه».

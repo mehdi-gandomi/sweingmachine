@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\ContentController;
 use App\Http\Controllers\DeskController;
-use App\Http\Controllers\JoinTeamController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\WidgetController;
 use App\Http\Middleware\LegalAdmin;
@@ -10,22 +9,13 @@ use App\Models\LegalSetting;
 use App\Services\SewingBotTemplate;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/join', 'team-join');
-Route::get('/join/login', function () {
-    if (auth()->check()) {
-        return redirect('/join');
-    }
-
-    redirect()->setIntendedUrl(url('/join'));
-
-    return redirect('/admin/login');
-});
-Route::post('/join', JoinTeamController::class)->middleware('throttle:10,1');
 Route::get('/', fn () => view('sewing-landing', ['bot' => LegalSetting::where('name', SewingBotTemplate::NAME)->first()]));
 Route::get('/sewing', fn () => view('sewing-landing', [
     'bot' => LegalSetting::where('name', SewingBotTemplate::NAME)->first(),
 ]));
 Route::get('/widget/{bot}', [WidgetController::class, 'show']);
+Route::get('/articles', [ContentController::class, 'articles']);
+Route::get('/tutorials', [ContentController::class, 'tutorials']);
 Route::get('/articles/{slug}', [ContentController::class, 'article']);
 Route::get('/tutorials/{slug}', [ContentController::class, 'tutorial']);
 Route::get('/knowledge-media/{source}/{file}', [MediaController::class, 'show'])->whereNumber('source');

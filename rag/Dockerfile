@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Dadban (Laravel 13 / PHP 8.4) - local & server image
+# Sewing guide (Laravel 13 / PHP 8.4) - local & server image
 # Assets: glibc Node (not alpine/musl). package-lock.json was generated on
 # Windows; npm ci there skips rolldown's optional native bindings for other
 # platforms (known npm optional-dependencies bug), so `vite build` failed

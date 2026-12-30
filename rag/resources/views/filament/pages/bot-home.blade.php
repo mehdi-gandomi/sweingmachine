@@ -1,38 +1,6 @@
 <x-filament-panels::page>
-    @php($workspace = auth()->user()->ensureOrganization())
     <section class="dadban-card" dir="rtl">
         <button type="button" wire:click="createSewingBot" wire:loading.attr="disabled" class="dadban-btn">{{ __('media.sewing_create') }}</button>
-        <label>فضای کاری
-            <select class="dadban-input" wire:change="switchWorkspace($event.target.value)">
-                @foreach(auth()->user()->organizations()->orderBy('name')->get() as $org)
-                    <option value="{{ $org->id }}" @selected($org->id === $workspace->id)>{{ $org->name }}</option>
-                @endforeach
-            </select>
-        </label>
-        @if(auth()->user()->hasWorkspaceRole('owner','supervisor'))
-            @php($used = \App\Models\Consultation::whereIn('bot_id', $workspace->bots()->select('id'))->where('created_at','>=',now()->startOfMonth())->count())
-            <span>گفتگوهای این ماه · {{ number_format($used) }} @if($workspace->monthly_conversation_quota) از {{ number_format($workspace->monthly_conversation_quota) }} @endif</span>
-            @if($workspace->monthly_conversation_quota && $used >= $workspace->monthly_conversation_quota)
-                <strong role="status">سهمیهٔ ماهانه تمام شده است. درخواست‌های جدید به صف پشتیبانی می‌روند.</strong>
-            @endif
-        @endif
-        @if(auth()->user()->managesInstallation())
-            <details>
-                <summary style="cursor:pointer;padding:10px">ایجاد فضای کاری برای کسب‌وکار جدید</summary>
-                <form wire:submit="createWorkspace" style="display:grid;gap:12px">
-                    <label>نام کسب‌وکار<input wire:model="workspaceName" class="dadban-input" required maxlength="90"></label>
-                    @error('workspaceName')<span role="alert">{{ $message }}</span>@enderror
-                    <label>قالب اولین ربات<select wire:model="template" class="dadban-input">
-                        <option value="general">پشتیبانی عمومی</option>
-                        <option value="shop">فروشگاه</option>
-                        <option value="clinic">کلینیک</option>
-                        <option value="legal">حقوقی</option>
-                    </select></label>
-                    <p>این فضا با منابع، اعضا و گزارش‌های جداگانه در طرح رایگان ساخته می‌شود.</p>
-                    <button type="submit" wire:loading.attr="disabled" class="dadban-btn">ساخت فضای کاری</button>
-                </form>
-            </details>
-        @endif
     </section>
     <div class="dadban-rtl" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px">
         @forelse($this->getBots() as $bot)

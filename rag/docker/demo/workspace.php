@@ -28,18 +28,18 @@ DB::transaction(function () use ($data, $slug) {
         return;
     }
     $org = Organization::create(['slug' => $slug, 'name' => 'دموی مشتری', 'plan' => 'free', 'monthly_conversation_quota' => 100]);
-    $admin = Organization::where('slug', 'dadban')->firstOrFail()->members()
+    $admin = Organization::where('slug', 'sewing-guide')->firstOrFail()->members()
         ->wherePivot('role', 'owner')->where('legal_admin', true)->orderBy('users.id')->firstOrFail();
     $customer = new User(['email' => $email, 'name' => 'مدیر دمو', 'password' => $data['password']]);
     $customer->legal_admin = true;
     $customer->save();
     $org->members()->attach([$admin->id, $customer->id], ['role' => 'owner']);
     $bot = $org->bots()->create([
-        'name' => 'دادبان | دفتر نمونه', 'enabled' => true, 'provider' => 'avalai', 'model' => 'gpt-4o-mini',
+        'name' => 'راهنمای چرخ خیاطی | نمونه', 'enabled' => true, 'provider' => 'avalai', 'model' => 'gpt-4o-mini',
         'stream' => true, 'embedding_provider' => 'avalai', 'embedding_model' => 'text-embedding-3-small',
         'dadras' => false, 'show_sources' => true,
-        'instructions' => 'فقط با استناد به راهنمای دفتر نمونه پاسخ بده. اگر پاسخ مشخص نیست حدس نزن.',
-        'welcome' => 'سلام! دربارهٔ ساعت کاری دفتر، مدارک اجاره یا رزرو مشاوره بپرسید. در این دمو اطلاعات شخصی وارد نکنید.',
+        'instructions' => 'فقط با استناد به منابع چرخ خیاطی پاسخ بده. اگر پاسخ مشخص نیست حدس نزن.',
+        'welcome' => 'سلام! دربارهٔ عیب‌یابی یا خرید چرخ خیاطی بپرسید. در این دمو اطلاعات شخصی وارد نکنید.',
     ]);
     foreach (require __DIR__.'/samples.php' as $title => $body) {
         IndexSource::schedule($bot->sources()->create(['title' => $title, 'body' => $body, 'url' => '', 'active' => true]));
