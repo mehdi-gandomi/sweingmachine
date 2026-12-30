@@ -29,3 +29,19 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app php arti
 
 ## منتظر جواب مشتری
 نوع فروشگاه و اتصالش (API یا خروجی Excel/CSV)، الگوریتم دقیق فروش، لینک نهایی ویدیوهای آموزشی، دادهٔ واقعی قطعه و محصول، میزبانی و دامنه.
+
+## تغییر استایل و جاوااسکریپت (بدون بیلد مجدد ایمیج)
+
+در حالت dev سرویس `vite` با HMR روی سورس بایندشده کار می‌کند؛ تغییر CSS/JS لحظه‌ای اعمال می‌شود. پورت Vite: 5174 (با `VITE_FORWARD_PORT` قابل تغییر).
+
+بیلد نهایی فرانت و ساخت manifest با یک دستور از ریشهٔ پروژه:
+
+```powershell
+.\build-front.ps1
+```
+
+یا معادلش:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps vite sh docker/vite-build.sh
+```
