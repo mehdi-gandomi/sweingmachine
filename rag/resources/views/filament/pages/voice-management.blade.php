@@ -1,0 +1,52 @@
+<x-filament-panels::page>
+    <div dir="rtl" class="dadban-rtl space-y-6">
+        <p>{{ __('ui.voice_management.s10') }} <code>rag/.env</code> {{ __('ui.voice_management.s11') }} <code>STT_PROVIDER</code> {{ __('ui.voice_management.s12') }}</p>
+
+        <table class="dadban-table">
+            <thead><tr><th>{{ __('ui.voice_management.s13') }}</th><th>{{ __('ui.voice_management.s14') }}</th><th>{{ __('ui.voice_management.s15') }}</th><th>{{ __('ui.voice_management.s16') }}</th><th>{{ __('ui.voice_management.s17') }}</th><th>{{ __('ui.voice_management.actions') }}</th></tr></thead>
+            <tbody>
+            @foreach ($this->getProviders() as $provider)
+                <tr>
+                    <td><span style="display:inline-flex;align-items:center;gap:8px"><x-filament::icon :icon="'heroicon-o-'.(['tinyasr' => 'microphone', 'vajlabs-sync' => 'bolt', 'vajlabs-async' => 'clock'][$provider['key']] ?? 'microphone')" class="h-5 w-5" />{{ $provider['label'] }}</span></td>
+                    <td dir="ltr">{{ $provider['url'] ?: '—' }}</td>
+                    <td>{{ $provider['configured'] ? __('ui.voice_management.s5') : __('ui.voice_management.s6') }}</td>
+                    <td>{{ $provider['price_per_minute'] === 0 ? __('ui.voice_management.s7') : number_format($provider['price_per_minute']).__('ui.voice_management.s8') }}</td>
+                    <td>{{ $provider['active'] ? __('ui.voice_management.s9') : '—' }}</td>
+                    <td class="dadban-actions">
+                        <button type="button" wire:click="testProvider('{{ $provider['key'] }}')" wire:loading.attr="disabled"><x-filament::icon icon="heroicon-o-bolt" class="h-4 w-4" /> {{ __('ui.voice_management.test') }}</button>
+                        @unless ($provider['active'])
+                            <button type="button" wire:click="activateProvider('{{ $provider['key'] }}')"><x-filament::icon icon="heroicon-o-check-circle" class="h-4 w-4" /> {{ __('ui.voice_management.activate') }}</button>
+                        @endunless
+                        @isset($this->testResults[$provider['key']])
+                            <div style="margin-top:6px;color:{{ $this->testResults[$provider['key']]['ok'] ? '#059669' : '#dc2626' }}">{{ $this->testResults[$provider['key']]['message'] }} · {{ __('ui.voice_management.latency') }}: {{ number_format($this->testResults[$provider['key']]['latency_ms']) }} {{ __('ui.voice_management.ms') }}</div>
+                        @endisset
+                    </td>
+                </tr>
+            @endforeach
+            <tr>
+                <td>{{ $this->getTts()['label'] }}</td>
+                <td dir="ltr">—</td>
+                <td>{{ $this->getTts()['configured'] ? __('ui.voice_management.s5') : __('ui.voice_management.s6') }}</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+            </tr>
+            </tbody>
+        </table>
+
+        <h2 class="font-bold">{{ __('ui.voice_management.s18') }}</h2>
+        <table class="dadban-table">
+            <thead><tr><th>{{ __('ui.voice_management.s19') }}</th><th>{{ __('ui.voice_management.s20') }}</th><th>{{ __('ui.voice_management.s21') }}</th><th>{{ __('ui.voice_management.s22') }}</th></tr></thead>
+            <tbody>
+            @forelse ($this->getUsage() as $row)
+                <tr>
+                    <td>{{ $row['provider'] }}</td><td>{{ $row['model'] }}</td>
+                    <td>{{ $row['calls'] }}</td><td>{{ number_format((float) $row['cost']) }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="4">{{ __('ui.voice_management.s23') }}</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+</x-filament-panels::page>
