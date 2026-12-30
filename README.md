@@ -31,6 +31,8 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app php arti
 
 راهنمای کامل قدم‌به‌قدم (دامنه و HTTPS، بکاپ، آپدیت و برگشت): [docs/deployment-fa.md](docs/deployment-fa.md)
 
+عیب‌یابی خطاهای رایج (Vite، Reverb، پنل، صف، نوتیف و بقیه): [docs/troubleshooting-fa.md](docs/troubleshooting-fa.md)
+
 ## منتظر جواب مشتری
 نوع فروشگاه و اتصالش (API یا خروجی Excel/CSV)، الگوریتم دقیق فروش، لینک نهایی ویدیوهای آموزشی، دادهٔ واقعی قطعه و محصول، میزبانی و دامنه.
 
