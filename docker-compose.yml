@@ -1,0 +1,326 @@
+# Dadban local stack:  docker compose up --build
+# Landing: http://localhost:8077   Reverb: 127.0.0.1:8087
+# Vector DB: PostgreSQL + pgvector (service "db", data in dadban-pgdata volume).
+# DB_PASSWORD comes from the shell / root .env; the default below is LOCAL ONLY
+# and must be changed on any server.
+# Put AVALAI_API_KEY (and any channel tokens) in rag/.env - never in Git.
+# One shared image for app/queue/reverb/scheduler. Only "app" carries the
+# build section: when every service had an identical build, compose still
+# built each target separately on a slow connection. The other services
+# reuse the dadban:latest image that app builds.
+x-dadban: &dadban
+  image: dadban:latest
+  env_file:
+    - path: ./rag/.env
+      required: false
+  # These environment values override rag/.env in every service (app, queue,
+  # reverb, scheduler all merge this anchor). rag/.env keeps the non-Docker
+  # defaults (sqlite + database drivers) on purpose; do not "fix" it to match
+  # Docker. The web process only sees these because the entrypoint runs
+  # `artisan serve --no-reload` (see rag/docker/entrypoint.sh).
+  environment:
+    APP_URL: http://localhost:8077
+    # HostUrl: translate saved localhost service URLs to host.docker.internal
+    DADBAN_IN_DOCKER: "1"
+    APP_TIMEZONE: Asia/Tehran
+    APP_LOCALE: ${APP_LOCALE:-fa}
+    APP_FALLBACK_LOCALE: fa
+    TZ: Asia/Tehran
+    LOG_CHANNEL: daily
+    LOG_DAILY_DAYS: "14"
+    DB_CONNECTION: pgsql
+    DB_HOST: db
+    DB_PORT: "5432"
+    DB_DATABASE: ${DB_DATABASE:-dadban}
+    DB_USERNAME: ${DB_USERNAME:-dadban}
+    DB_PASSWORD: ${DB_PASSWORD:-dadban-local-only}
+    QUEUE_CONNECTION: redis
+    CACHE_STORE: redis
+    SESSION_DRIVER: redis
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    REDIS_PASSWORD: "null"
+    BROADCAST_CONNECTION: reverb
+    REVERB_HOST: reverb
+    REVERB_PUBLIC_HOST: ${REVERB_PUBLIC_HOST:-127.0.0.1}
+    REVERB_PORT: "8087"
+    REVERB_SCHEME: http
+    REVERB_SERVER_HOST: 0.0.0.0
+    REVERB_SERVER_PORT: "8087"
+    # Widget voice messages (chat widget mic button). TinyASR stays the
+    # default provider; it needs the tinyasr service running
+    # (docker compose --profile voice up tinyasr). VajLabs is selectable
+    # with STT_PROVIDER=vajlabs; its key comes only from the server-side
+    # VAJLABS_API_KEY. In Docker these are interpolated from the shell /
+    # root .env next to this file and override rag/.env. Empty defaults
+    # keep VajLabs inactive. See docs/voice-issabel.md.
+    INDEXER_ENGINE: ${INDEXER_ENGINE:-laravel}
+    INDEXER_URL: ${INDEXER_URL:-http://indexer:8091}
+    STT_PROVIDER: ${STT_PROVIDER:-tinyasr}
+    TINYASR_URL: ${TINYASR_URL:-http://tinyasr:9093/transcribe}
+    VAJLABS_API_KEY: ${VAJLABS_API_KEY:-}
+    VAJLABS_MODE: ${VAJLABS_MODE:-sync}
+    VAJLABS_MODEL: ${VAJLABS_MODEL:-}
+    VAJLABS_CONTEXT: ${VAJLABS_CONTEXT:-}
+    VAJLABS_BASE_URL: ${VAJLABS_BASE_URL:-https://api.vajlabs.ir/v1}
+  volumes:
+    # Keeps any previous SQLite file (renamed to database.sqlite.bak-YYYYMMDD
+    # by the entrypoint) so rolling back to SQLite stays possible. Mounted on
+    # a data-only subdirectory, NEVER on database/ itself: a volume over the
+    # whole database/ directory hides database/migrations from the image
+    # (and from the dev bind mount), so new migrations never run and
+    # `migrate` reports "Nothing to migrate" while tables are missing.
+    - dadban-db:/var/www/html/database/sqlite-data
+    - dadban-storage:/var/www/html/storage
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  # Reach services running on the Windows host (Open WebUI via
+  # webui/start.cmd on :3090, Ollama on :11434) as host.docker.internal.
+  # Docker Desktop defines this name itself; Kiri/WSL engines may not, and
+  # without it the panel test fails with cURL error 7. host-gateway maps to
+  # the host gateway IP on every engine. NOTE: localhost/127.0.0.1 inside a
+  # container is the container itself, never the Windows host.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  restart: unless-stopped
+
+services:
+  # Vector database: PostgreSQL with the pgvector extension. Embeddings live
+  # in knowledge_chunks.embedding (type vector); see docs/local-run.md.
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-dadban}
+      POSTGRES_USER: ${DB_USERNAME:-dadban}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dadban-local-only}
+    ports:
+      - "127.0.0.1:${DB_FORWARD_PORT:-5432}:5432"
+    volumes:
+      - dadban-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-dadban} -d $${POSTGRES_DB:-dadban}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Queue, cache and sessions in Docker mode.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_FORWARD_PORT:-6379}:6379"
+    volumes:
+      - dadban-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  app:
+    <<: *dadban
+    build:
+      context: ./rag
+      args:
+        # 1 (default) keeps apt/npm/composer download caches between
+        # builds; set DADBAN_BUILD_CACHE=0 in the shell/root .env to
+        # build without using or keeping them.
+        DADBAN_BUILD_CACHE: ${DADBAN_BUILD_CACHE:-1}
+    command: ["app"]
+    ports:
+      - "8077:8077"
+
+  queue:
+    <<: *dadban
+    command: ["queue"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(str_contains(file_get_contents('/proc/1/cmdline'), 'queue:work') ? 0 : 1);"]
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+
+  reverb:
+    <<: *dadban
+    command: ["reverb"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8087, timeout: 2) ? 0 : 1);"]
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    ports:
+      - "8087:8087"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+
+  scheduler:
+    <<: *dadban
+    command: ["scheduler"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(str_contains(file_get_contents('/proc/1/cmdline'), 'schedule:work') ? 0 : 1);"]
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+
+  # Optional Issabel voice gateway (AudioSocket, mock providers by default):
+  #   docker compose --profile voice up --build
+  # Local Persian STT (TinyASR WASM). Run voice/download-tinyasr.sh once
+  # first so the model exists in voice/tinyasr/ (never committed to Git).
+  tinyasr:
+    profiles: ["voice"]
+    image: node:22-slim
+    working_dir: /voice
+    volumes:
+      - ./voice:/voice
+    environment:
+      TINYASR_HOST: 0.0.0.0
+      TINYASR_MODEL: ${TINYASR_MODEL:-en-fa}
+    ports:
+      - "127.0.0.1:9093:9093"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9093/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    command: ["node", "tinyasr_server.mjs"]
+
+  voice:
+    profiles: ["voice"]
+    image: python:3.12-slim
+    working_dir: /voice
+    volumes:
+      - ./voice:/voice
+    environment:
+      DADBAN_ANSWER_URL: http://app:8077/api/voice/answer
+      # TinyASR stays the default. Set STT_PROVIDER=vajlabs in the server
+      # environment to select VajLabs instead; its key comes only from the
+      # server-side VAJLABS_API_KEY (never commit it). See
+      # docs/voice-issabel.md. Empty defaults keep VajLabs inactive.
+      STT_PROVIDER: ${STT_PROVIDER:-tinyasr}
+      TINYASR_URL: http://tinyasr:9093/transcribe
+      VAJLABS_API_KEY: ${VAJLABS_API_KEY:-}
+      VAJLABS_MODE: ${VAJLABS_MODE:-sync}
+      VAJLABS_MODEL: ${VAJLABS_MODEL:-}
+      VAJLABS_CONTEXT: ${VAJLABS_CONTEXT:-}
+      VAJLABS_BASE_URL: ${VAJLABS_BASE_URL:-https://api.vajlabs.ir/v1}
+      VAJLABS_TIMEOUT_S: ${VAJLABS_TIMEOUT_S:-30}
+      VAJLABS_POLL_INTERVAL_S: ${VAJLABS_POLL_INTERVAL_S:-2}
+      VAJLABS_POLL_TIMEOUT_S: ${VAJLABS_POLL_TIMEOUT_S:-300}
+    ports:
+      - "9092:9092"
+    command: ["python", "gateway.py"]
+    depends_on:
+      - app
+      - tinyasr
+
+  # Optional Open WebUI for side-by-side testing (NOT started by plain
+  # `docker compose up`; the image is several GB and lands in the Docker
+  # disk/vhdx, so only pull it on purpose):
+  #   docker compose --profile openwebui up -d openwebui
+  # UI: http://localhost:3090  (first signup = admin)
+  # From the dadban app container use http://openwebui:8080/api as the
+  # service base URL; the Windows venv (webui/start.cmd) instead uses
+  # http://host.docker.internal:3090/api. AVALAI_API_KEY is interpolated
+  # from the shell / root .env next to this file (not rag/.env); when it
+  # is empty, connect AvalAI inside Open WebUI Settings -> Connections.
+  openwebui:
+    profiles: ["openwebui"]
+    image: ghcr.io/open-webui/open-webui:main
+    environment:
+      WEBUI_AUTH: "true"
+      ENABLE_SIGNUP: "true"
+      ENABLE_API_KEYS: "true"
+      ENABLE_OPENAI_API: "true"
+      ENABLE_OLLAMA_API: "true"
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OPENAI_API_BASE_URL: https://api.avalai.ir/v1
+      OPENAI_API_KEY: ${AVALAI_API_KEY:-}
+      # Embeddings via AvalAI too: the default local SentenceTransformers
+      # model would need a Hugging Face download on first Knowledge upload.
+      EMBEDDING_ENGINE: openai
+      EMBEDDING_MODEL: text-embedding-3-small
+      EMBEDDING_OPENAI_API_BASE_URL: https://api.avalai.ir/v1
+      EMBEDDING_OPENAI_API_KEY: ${AVALAI_API_KEY:-}
+      EMBEDDING_BATCH_SIZE: "32"
+      EMBEDDING_CONCURRENT_REQUESTS: "4"
+      RAG_EMBEDDING_ENGINE: openai
+      RAG_EMBEDDING_MODEL: text-embedding-3-small
+      RAG_OPENAI_API_BASE_URL: https://api.avalai.ir/v1
+      RAG_OPENAI_API_KEY: ${AVALAI_API_KEY:-}
+      # Saved DB settings win over env vars after first start; env must win
+      # so an existing volume picks up the embedding fix. Settings-page
+      # changes then last only until restart (data/models are unaffected).
+      ENABLE_PERSISTENT_CONFIG: "false"
+      # Socket.IO validates the browser Origin exactly; allow both
+      # loopback spellings or localhost tabs loop on reconnect (400).
+      CORS_ALLOW_ORIGIN: "http://localhost:3090;http://127.0.0.1:3090"
+      WEBUI_URL: "http://localhost:3090"
+      ENABLE_WEBSOCKET_SUPPORT: "true"
+    ports:
+      - "127.0.0.1:3090:8080"
+    volumes:
+      - openwebui-data:/app/backend/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # Optional Python indexer worker (Persian normalization + article-aware
+  # chunking). NOT started by plain `docker compose up`; Laravel native
+  # chunking is the default. To use it:
+  #   docker compose --profile indexer up -d indexer
+  # then switch the engine in the panel (منابع دانش -> موتور قطعه‌بندی)
+  # or set INDEXER_ENGINE=python. If the worker is down, indexing falls
+  # back to Laravel and logs the error (INDEXER_FALLBACK=false to fail).
+  indexer:
+    profiles: ["indexer"]
+    build:
+      context: ./indexer
+      args:
+        INSTALL_HAZM: ${INSTALL_HAZM:-0}
+    image: dadban-indexer:latest
+    ports:
+      - "127.0.0.1:8091:8091"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+
+
+volumes:
+  dadban-db:
+  dadban-pgdata:
+  dadban-redis:
+  dadban-storage:
+  openwebui-data:

@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Models;
+
+use App\Jobs\IndexSource;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class LegalSetting extends Model
+{
+    protected $fillable = ['temperature', 'stream', 'embedding_provider', 'embedding_model', 'provider', 'model', 'dadras', 'name', 'color', 'welcome', 'origins', 'instructions', 'enabled', 'organization_id', 'chat_service_id', 'embedding_service_id', 'show_sources', 'external_search', 'vision_provider', 'vision_model', 'vision_service_id', 'business_name', 'support_phone', 'access_qa', 'access_articles', 'access_tutorials', 'access_knowledge', 'access_categories'];
+
+    protected $attributes = ['show_sources' => true, 'external_search' => true, 'dadras' => false, 'welcome' => '', 'provider' => 'avalai', 'name' => 'راهنمای چرخ خیاطی', 'color' => '#18564c'];
+
+    public function getWelcomeAttribute(?string $value): string
+    {
+        return $value ?: str_replace(__('ui.brand'), $this->name, __('ui.bot.welcome_default'));
+    }
+
+    protected static function booted(): void
+    {
+        static::updated(function (self $bot) {
+            if ($bot->wasChanged(['embedding_provider', 'embedding_model'])) {
+                LegalSource::where('bot_id', $bot->id)->eachById(fn ($source) => IndexSource::schedule($source));
+            }
+        });
+    }
+
+    public function canAccessContent(string $kind, ?string $category = null): bool
+    {
+        $allowed = match ($kind) {
+            'qa' => $this->access_qa ?? false,
+            'article' => $this->access_articles ?? false,
+            'tutorial' => $this->access_tutorials ?? false,
+            default => $this->access_knowledge ?? true,
+        };
+        if (! $allowed) {
+            return false;
+        }
+        $categories = array_filter(array_map('trim', preg_split('/[,،\n]+/u', (string) $this->access_categories) ?: []));
+
+        return ! $categories || $kind === 'knowledge' || ($category && in_array($category, $categories, true));
+    }
+
+    public function sources(): HasMany
+    {
+        return $this->hasMany(LegalSource::class, 'bot_id');
+    }
+
+    public function chatService(): BelongsTo
+    {
+        return $this->belongsTo(AiService::class, 'chat_service_id');
+    }
+
+    public function embeddingService(): BelongsTo
+    {
+        return $this->belongsTo(AiService::class, 'embedding_service_id');
+    }
+
+    public function visionService(): BelongsTo
+    {
+        return $this->belongsTo(AiService::class, 'vision_service_id');
+    }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $query->where('organization_id', $user->ensureOrganization()->id);
+    }
+
+    public function scopeForOrganization(Builder $query, Organization|int $organization): Builder
+    {
+        return $query->where('organization_id', $organization instanceof Organization ? $organization->id : $organization);
+    }
+
+    public static function current(): self
+    {
+        if ($slug = config('app.demo_workspace')) {
+            return static::whereHas('organization', fn ($org) => $org->where('slug', $slug))
+                ->orderByDesc('enabled')->orderBy('id')->firstOrFail();
+        }
+
+        return self::find(1) ?? new self;
+    }
+}

@@ -1,0 +1,972 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Jobs\IndexSource;
+use App\Models\AppSetting;
+use App\Models\CatalogItem;
+use App\Models\KnowledgeArticle;
+use App\Models\KnowledgeQa;
+use App\Models\KnowledgeTutorial;
+use App\Models\LegalSetting;
+use App\Models\LegalSource;
+use App\Services\CatalogManager;
+use App\Services\ContentManager;
+use App\Services\DocumentExtractor;
+use App\Services\ErrorRecorder;
+use App\Services\IndexerEngine;
+use App\Services\KnowledgeSync;
+use App\Services\LegalAnswer;
+use App\Services\LlmAdminService;
+use App\Services\MediaIndexer;
+use App\Services\ModelGateway;
+use App\Services\TutorialManager;
+use BackedEnum;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
+
+class KnowledgeManagement extends Page
+{
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->hasWorkspaceRole('owner', 'knowledge_admin', 'supervisor') ?? false;
+    }
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBookOpen;
+
+    use WithFileUploads;
+
+    protected static ?int $navigationSort = 1;
+
+    public static function getNavigationLabel(): string
+    {
+        return __('ui.nav.knowledge');
+    }
+
+    public function getTitle(): string
+    {
+        return __('ui.nav.knowledge_title');
+    }
+
+    protected string $view = 'filament.pages.knowledge-management';
+
+    public ?int $botId = null;
+
+    /** @var array<int, TemporaryUploadedFile> */
+    public array $files = [];
+
+    public ?int $chunksSourceId = null;
+
+    public string $mode = 'text';
+
+    public string $textTitle = '';
+
+    public string $textBody = '';
+
+    public string $linkUrl = '';
+
+    /** @var array<int, TemporaryUploadedFile> */
+    public array $images = [];
+
+    public $video = null;
+
+    public string $mediaTitle = '';
+
+    public string $mediaTags = '';
+
+    public string $mediaDescription = '';
+
+    public ?int $editingMediaId = null;
+
+    public string $editTitle = '';
+
+    public string $editTags = '';
+
+    public string $editDescription = '';
+
+    public bool $active = true;
+
+    public ?int $editingTutorialId = null;
+
+    public string $tutorialTitle = '';
+
+    public string $tutorialDescription = '';
+
+    public string $tutorialTags = '';
+
+    public string $tutorialCategory = '';
+
+    public string $tutorialModelName = '';
+
+    /** @var array<int, array{id:?int,title:string,body:string,safety:string,video_start:string,video_end:string,remove_media_ids:array<int,int>}> */
+    public array $tutorialSteps = [];
+
+    /** @var array<int, array<int, TemporaryUploadedFile>> */
+    public array $tutorialStepImages = [];
+
+    /** @var array<int, TemporaryUploadedFile|null> */
+    public array $tutorialStepVideos = [];
+
+    public $tutorialMainVideo = null;
+
+    public string $tutorialStatus = 'published';
+
+    public string $tutorialExternalVideoUrl = '';
+
+    public string $tutorialExternalVideoStart = '';
+
+    public ?int $editingCatalogId = null;
+
+    public string $catalogKind = 'part';
+
+    public string $catalogName = '';
+
+    public string $catalogCode = '';
+
+    public string $catalogDescription = '';
+
+    public string $catalogImageUrl = '';
+
+    public $catalogImage = null;
+
+    public string $catalogModels = '';
+
+    public string $catalogCategory = '';
+
+    public string $catalogTags = '';
+
+    public string $catalogPrice = '';
+
+    public string $catalogStock = '';
+
+    public string $catalogProductUrl = '';
+
+    public ?int $catalogTutorialId = null;
+
+    public bool $catalogSample = false;
+
+    public string $catalogImportKind = 'part';
+
+    public bool $catalogImportSample = false;
+
+    public string $catalogImportText = '';
+
+    public $catalogImportFile = null;
+
+    public ?int $editingQaId = null;
+
+    public string $qaQuestion = '';
+
+    public string $qaVariants = '';
+
+    public string $qaAnswer = '';
+
+    public string $qaCategory = '';
+
+    public string $qaTags = '';
+
+    public string $qaRelatedUrl = '';
+
+    public bool $qaActive = true;
+
+    public string $qaImportText = '';
+
+    public $qaImportFile = null;
+
+    public ?int $editingArticleId = null;
+
+    public string $articleTitle = '';
+
+    public string $articleSummary = '';
+
+    public string $articleBody = '';
+
+    public string $articleCategory = '';
+
+    public string $articleTags = '';
+
+    public string $articleStatus = 'draft';
+
+    public string $articleSlug = '';
+
+    public string $articleExternalUrl = '';
+
+    public $articleCover = null;
+
+    public string $testQuestion = '';
+
+    public ?array $testResult = null;
+
+    public int $embeddingTimeout = 60;
+
+    public string $indexerEngine = 'laravel';
+
+    public ?array $embeddingTest = null;
+
+    /** @var array<int, string> last index_state seen per source, for
+     *  ready/failed notifications on transition only (no reload spam). */
+    public array $seenStates = [];
+
+    public function mount(): void
+    {
+        $requested = (int) request('bot');
+        $this->botId = LegalSetting::visibleTo(auth()->user())->whereKey($requested)->value('id') ?? LegalSetting::visibleTo(auth()->user())->orderBy('id')->value('id');
+        $this->embeddingTimeout = ModelGateway::embeddingTimeout();
+        $this->indexerEngine = IndexerEngine::engine();
+        $this->tutorialSteps = [$this->blankTutorialStep()];
+        $this->seenStates = $this->botId
+            ? $this->sources()->pluck('index_state', 'id')->map(fn ($state) => (string) $state)->all()
+            : [];
+    }
+
+    /** Called by wire:poll every 3s: notify once when a source finishes. */
+    public function pollSources(): void
+    {
+        if (! $this->botId) {
+            return;
+        }
+        foreach ($this->sources()->get(['id', 'title', 'index_state']) as $source) {
+            $previous = $this->seenStates[$source->id] ?? null;
+            if ($previous !== null && $previous !== $source->index_state
+                && in_array($previous, ['pending', 'chunking', 'embedding', 'analyzing', 'audio', 'transcribing', 'framing', 'vision'], true)) {
+                if (in_array($source->index_state, ['ready', 'done'], true)) {
+                    Notification::make()
+                        ->title(__('ui.knowledge_management.s92').$source->title)
+                        ->body(number_format($source->readyChunkCount()).__('ui.knowledge_management.s93'))
+                        ->success()->send();
+                } elseif ($source->index_state === 'failed') {
+                    Notification::make()
+                        ->title(__('ui.knowledge_management.s94').$source->title)
+                        ->danger()->send();
+                }
+            }
+            $this->seenStates[$source->id] = (string) $source->index_state;
+        }
+    }
+
+    public function getBots()
+    {
+        return LegalSetting::visibleTo(auth()->user())->orderBy('id')->get(['id', 'name', 'embedding_provider', 'embedding_model']);
+    }
+
+    private function sources(): Builder
+    {
+        return LegalSource::where('bot_id', $this->botId)->whereNull('tutorial_id')->whereNull('article_id')->whereNull('qa_id')->whereNull('catalog_item_id')
+            ->whereIn('bot_id', LegalSetting::visibleTo(auth()->user())->select('id'));
+    }
+
+    public function updatedBotId(): void
+    {
+        $this->reset(['chunksSourceId', 'testResult', 'embeddingTest', 'files', 'textTitle', 'textBody', 'linkUrl']);
+        $this->seenStates = $this->botId
+            ? $this->sources()->pluck('index_state', 'id')->map(fn ($state) => (string) $state)->all()
+            : [];
+    }
+
+    public function getSources()
+    {
+        if (! $this->botId) {
+            return collect();
+        }
+        $counts = DB::table('knowledge_chunks')->whereIn('source_id', $this->sources()->select('id'))->selectRaw('source_id, count(*) as c')->groupBy('source_id')->pluck('c', 'source_id');
+
+        return $this->sources()->latest('updated_at')->get()
+            ->each(function ($source) use ($counts) {
+                $source->chunk_count = (int) ($counts[$source->id] ?? 0);
+                $source->total_chunks = $source->totalChunkEstimate($source->chunk_count);
+                $source->progress = $source->indexProgress($source->chunk_count);
+            });
+    }
+
+    public function getChunks(): array
+    {
+        if (! $this->chunksSourceId || ! $this->sources()->whereKey($this->chunksSourceId)->exists()) {
+            return [];
+        }
+
+        return DB::table('knowledge_chunks')->where('source_id', $this->chunksSourceId)
+            ->orderBy('id')->limit(50)->pluck('excerpt')->all();
+    }
+
+    public function uploadFiles(): void
+    {
+        LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'botId' => 'required|exists:legal_settings,id',
+            'files' => 'required|array|min:1|max:20',
+            'files.*' => 'file|mimes:txt,md,csv,pdf,docx,xlsx|max:10240',
+        ], [], ['botId' => __('ui.knowledge_management.s1'), 'files' => __('ui.knowledge_management.s2')]);
+        $ok = 0;
+        $failed = [];
+        foreach ($this->files as $file) {
+            try {
+                $extracted = app(DocumentExtractor::class)->extract($file);
+                $source = LegalSource::create([
+                    'bot_id' => $this->botId,
+                    'title' => pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+                    'url' => '',
+                    'body' => $extracted['body'],
+                    'active' => $this->active,
+                    'source_type' => $extracted['type'],
+                    'content_hash' => hash('sha256', $extracted['body']),
+                ]);
+                IndexSource::schedule($source);
+                $ok++;
+            } catch (\Throwable $e) {
+                $failed[] = $file->getClientOriginalName().': '.$e->getMessage();
+            }
+        }
+        $this->files = [];
+        Notification::make()
+            ->title($ok.__('ui.knowledge_management.s3').($failed ? __('ui.knowledge_management.s4').implode(' | ', $failed) : ''))
+            ->{$ok ? 'success' : 'danger'}()->send();
+    }
+
+    public function setMode(string $mode): void
+    {
+        $this->mode = in_array($mode, ['text', 'file', 'link', 'image', 'video', 'tutorial', 'qa', 'article', 'catalog'], true) ? $mode : 'text';
+    }
+
+    public function uploadImages(): void
+    {
+        LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'botId' => 'required|exists:legal_settings,id',
+            'images' => 'required|array|min:1|max:'.config('legal.media.image_max_count', 30),
+            'images.*' => 'file|mimes:jpg,jpeg,png,webp,gif|max:'.(config('legal.media.image_max_mb', 10) * 1024),
+            'mediaTitle' => 'nullable|string|max:200',
+            'mediaTags' => 'nullable|string|max:500',
+            'mediaDescription' => 'nullable|string|max:2000',
+        ], [], ['images' => __('media.src_image')]);
+        $ok = 0;
+        foreach ($this->images as $file) {
+            $source = LegalSource::create([
+                'bot_id' => $this->botId,
+                'title' => $this->mediaTitle !== '' && count($this->images) === 1 ? $this->mediaTitle : pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+                'url' => '', 'body' => trim($this->mediaDescription.' '.$this->mediaTags),
+                'active' => $this->active, 'source_type' => 'image',
+                'manual_tags' => $this->mediaTags ?: null,
+                'manual_description' => $this->mediaDescription ?: null,
+                'media_mime' => $file->getMimeType(), 'media_size' => $file->getSize(),
+                'content_hash' => hash_file('sha256', $file->getRealPath()),
+            ]);
+            $name = 'original.'.strtolower($file->getClientOriginalExtension() ?: 'jpg');
+            $dir = MediaIndexer::mediaDir($source->id);
+            @mkdir($dir, 0775, true);
+            copy($file->getRealPath(), $dir.'/'.$name);
+            $source->update(['media_path' => 'knowledge-media/'.$source->id.'/'.$name]);
+            IndexSource::schedule($source->fresh());
+            $ok++;
+        }
+        $this->reset(['images', 'mediaTitle', 'mediaTags', 'mediaDescription']);
+        Notification::make()->title($ok.' — '.__('media.media_added'))->success()->send();
+    }
+
+    public function uploadVideo(): void
+    {
+        LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'botId' => 'required|exists:legal_settings,id',
+            'video' => 'required|file|mimes:mp4,webm,mov,mkv|max:'.(config('legal.media.video_max_mb', 200) * 1024),
+            'mediaTitle' => 'nullable|string|max:200',
+            'mediaTags' => 'nullable|string|max:500',
+            'mediaDescription' => 'nullable|string|max:2000',
+        ], [], ['video' => __('media.src_video')]);
+        $file = $this->video;
+        $source = LegalSource::create([
+            'bot_id' => $this->botId,
+            'title' => $this->mediaTitle !== '' ? $this->mediaTitle : pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+            'url' => '', 'body' => trim($this->mediaDescription.' '.$this->mediaTags),
+            'active' => $this->active, 'source_type' => 'video',
+            'manual_tags' => $this->mediaTags ?: null,
+            'manual_description' => $this->mediaDescription ?: null,
+            'media_mime' => $file->getMimeType(), 'media_size' => $file->getSize(),
+            'content_hash' => hash_file('sha256', $file->getRealPath()),
+        ]);
+        $name = 'original.'.strtolower($file->getClientOriginalExtension() ?: 'mp4');
+        $dir = MediaIndexer::mediaDir($source->id);
+        @mkdir($dir, 0775, true);
+        copy($file->getRealPath(), $dir.'/'.$name);
+        $source->update(['media_path' => 'knowledge-media/'.$source->id.'/'.$name]);
+        IndexSource::schedule($source->fresh());
+        $this->reset(['video', 'mediaTitle', 'mediaTags', 'mediaDescription']);
+        Notification::make()->title(__('media.media_added'))->success()->send();
+    }
+
+    private function blankTutorialStep(): array
+    {
+        return ['id' => null, 'title' => '', 'body' => '', 'safety' => '', 'video_start' => '', 'video_end' => '', 'remove_media_ids' => []];
+    }
+
+    public function addTutorialStep(): void
+    {
+        $this->tutorialSteps[] = $this->blankTutorialStep();
+    }
+
+    public function removeTutorialStep(int $index): void
+    {
+        if (count($this->tutorialSteps) <= 1) {
+            return;
+        }
+        array_splice($this->tutorialSteps, $index, 1);
+        array_splice($this->tutorialStepImages, $index, 1);
+        array_splice($this->tutorialStepVideos, $index, 1);
+        $this->tutorialSteps = array_values($this->tutorialSteps);
+        $this->tutorialStepImages = array_values($this->tutorialStepImages);
+        $this->tutorialStepVideos = array_values($this->tutorialStepVideos);
+    }
+
+    public function moveTutorialStep(int $index, int $direction): void
+    {
+        $target = $index + $direction;
+        if (! isset($this->tutorialSteps[$index], $this->tutorialSteps[$target])) {
+            return;
+        }
+        foreach (['tutorialSteps', 'tutorialStepImages', 'tutorialStepVideos'] as $property) {
+            $values = $this->{$property};
+            $values += array_fill(0, count($this->tutorialSteps), $property === 'tutorialStepImages' ? [] : null);
+            [$values[$index], $values[$target]] = [$values[$target] ?? null, $values[$index] ?? null];
+            $this->{$property} = array_values($values);
+        }
+    }
+
+    public function getTutorials()
+    {
+        if (! $this->botId) {
+            return collect();
+        }
+
+        return KnowledgeTutorial::where('bot_id', $this->botId)
+            ->with(['steps.sources', 'sources', 'mainVideo'])
+            ->latest('updated_at')->get();
+    }
+
+    public function saveTutorial(): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $rules = [
+            'botId' => 'required|exists:legal_settings,id',
+            'tutorialTitle' => 'required|string|max:200',
+            'tutorialDescription' => 'nullable|string|max:3000',
+            'tutorialTags' => 'nullable|string|max:500',
+            'tutorialCategory' => 'nullable|string|max:120',
+            'tutorialModelName' => 'nullable|string|max:120',
+            'tutorialSteps' => 'required|array|min:1|max:50',
+            'tutorialSteps.*.title' => 'required|string|max:200',
+            'tutorialSteps.*.body' => 'required|string|min:5|max:10000',
+            'tutorialSteps.*.safety' => 'nullable|string|max:2000',
+            'tutorialSteps.*.video_start' => 'nullable|string|max:20',
+            'tutorialSteps.*.video_end' => 'nullable|string|max:20',
+            'tutorialStepImages.*' => 'nullable|array|max:10',
+            'tutorialStepImages.*.*' => 'file|mimes:jpg,jpeg,png,webp,gif,svg|max:'.(config('legal.media.image_max_mb', 10) * 1024),
+            'tutorialStepVideos.*' => 'nullable|file|mimes:mp4,webm,mov,mkv|max:'.(config('legal.media.video_max_mb', 200) * 1024),
+            'tutorialMainVideo' => 'nullable|file|mimes:mp4,webm,mov,mkv|max:'.(config('legal.media.video_max_mb', 200) * 1024),
+            'tutorialExternalVideoUrl' => 'nullable|url:https|max:2000',
+            'tutorialExternalVideoStart' => 'nullable|string|max:20',
+        ];
+        $this->validate($rules, [], ['tutorialTitle' => __('media.tutorial_title')]);
+
+        $steps = [];
+        foreach (array_values($this->tutorialSteps) as $index => $step) {
+            $media = [];
+            foreach ($this->tutorialStepImages[$index] ?? [] as $file) {
+                if ($file) {
+                    $media[] = ['path' => $file->getRealPath(), 'mime' => $file->getMimeType(), 'name' => $file->getClientOriginalName(), 'type' => 'image'];
+                }
+            }
+            $video = $this->tutorialStepVideos[$index] ?? null;
+            if ($video) {
+                $media[] = ['path' => $video->getRealPath(), 'mime' => $video->getMimeType(), 'name' => $video->getClientOriginalName(), 'type' => 'video'];
+            }
+            $steps[] = $step + ['media' => $media];
+        }
+        $mainVideo = $this->tutorialMainVideo ? [
+            'path' => $this->tutorialMainVideo->getRealPath(),
+            'mime' => $this->tutorialMainVideo->getMimeType(),
+            'name' => $this->tutorialMainVideo->getClientOriginalName(),
+            'type' => 'video',
+        ] : null;
+        $tutorial = $this->editingTutorialId
+            ? KnowledgeTutorial::where('bot_id', $bot->id)->findOrFail($this->editingTutorialId)
+            : null;
+        app(TutorialManager::class)->save($bot, [
+            'title' => $this->tutorialTitle,
+            'description' => $this->tutorialDescription ?: null,
+            'tags' => $this->tutorialTags ?: null,
+            'category' => $this->tutorialCategory ?: null,
+            'model_name' => $this->tutorialModelName ?: null,
+            'active' => $this->active,
+            'status' => $this->tutorialStatus,
+            'external_video_url' => $this->tutorialExternalVideoUrl ?: null,
+            'external_video_start_seconds' => $this->tutorialExternalVideoStart ?: null,
+        ], $steps, $mainVideo, $tutorial);
+        $this->resetTutorialForm();
+        Notification::make()->title(__('media.tutorial_saved'))->success()->send();
+    }
+
+    public function editTutorial(int $id): void
+    {
+        $tutorial = KnowledgeTutorial::where('bot_id', $this->botId)->with('steps')->findOrFail($id);
+        $this->mode = 'tutorial';
+        $this->editingTutorialId = $tutorial->id;
+        $this->tutorialTitle = $tutorial->title;
+        $this->tutorialDescription = (string) $tutorial->description;
+        $this->tutorialTags = (string) $tutorial->tags;
+        $this->tutorialCategory = (string) $tutorial->category;
+        $this->tutorialModelName = (string) $tutorial->model_name;
+        $this->active = $tutorial->active;
+        $this->tutorialStatus = $tutorial->status ?: 'published';
+        $this->tutorialExternalVideoUrl = (string) $tutorial->external_video_url;
+        $this->tutorialExternalVideoStart = $tutorial->external_video_start_seconds !== null ? (string) $tutorial->external_video_start_seconds : '';
+        $this->tutorialSteps = $tutorial->steps->map(fn ($step) => [
+            'id' => $step->id,
+            'title' => $step->title,
+            'body' => $step->body,
+            'safety' => (string) $step->safety,
+            'video_start' => $step->video_start !== null ? (string) $step->video_start : '',
+            'video_end' => $step->video_end !== null ? (string) $step->video_end : '',
+            'remove_media_ids' => [],
+        ])->all();
+        $this->tutorialStepImages = [];
+        $this->tutorialStepVideos = [];
+        $this->tutorialMainVideo = null;
+    }
+
+    public function deleteTutorial(int $id): void
+    {
+        $tutorial = KnowledgeTutorial::where('bot_id', $this->botId)->findOrFail($id);
+        app(TutorialManager::class)->delete($tutorial);
+        if ($this->editingTutorialId === $id) {
+            $this->resetTutorialForm();
+        }
+        Notification::make()->title(__('media.tutorial_deleted'))->success()->send();
+    }
+
+    public function retryTutorial(int $id): void
+    {
+        $tutorial = KnowledgeTutorial::where('bot_id', $this->botId)->findOrFail($id);
+        app(TutorialManager::class)->retry($tutorial);
+        Notification::make()->title(__('media.tutorial_saved'))->success()->send();
+    }
+
+    private function resetTutorialForm(): void
+    {
+        $this->reset(['editingTutorialId', 'tutorialTitle', 'tutorialDescription', 'tutorialTags', 'tutorialCategory', 'tutorialModelName', 'tutorialStepImages', 'tutorialStepVideos', 'tutorialMainVideo', 'tutorialExternalVideoUrl', 'tutorialExternalVideoStart']);
+        $this->tutorialSteps = [$this->blankTutorialStep()];
+    }
+
+    public function getCatalogItems()
+    {
+        return $this->botId ? CatalogItem::where('bot_id', $this->botId)->with(['source', 'tutorial'])->orderBy('kind')->latest('updated_at')->get() : collect();
+    }
+
+    public function saveCatalogItem(): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'catalogKind' => 'required|in:part,product',
+            'catalogName' => 'required|string|max:200',
+            'catalogCode' => 'nullable|string|max:120',
+            'catalogDescription' => 'nullable|string|max:3000',
+            'catalogImageUrl' => 'nullable|url:https|max:2000',
+            'catalogImage' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,svg|max:'.(config('legal.media.image_max_mb', 10) * 1024),
+            'catalogModels' => 'nullable|string|max:1000',
+            'catalogCategory' => 'nullable|string|max:120',
+            'catalogTags' => 'nullable|string|max:500',
+            'catalogPrice' => 'nullable|string|max:40',
+            'catalogStock' => 'nullable|string|max:40',
+            'catalogProductUrl' => 'nullable|url:https|max:2000',
+            'catalogTutorialId' => 'nullable|integer',
+        ]);
+        $item = $this->editingCatalogId ? CatalogItem::where('bot_id', $bot->id)->findOrFail($this->editingCatalogId) : null;
+        $saved = app(CatalogManager::class)->save($bot, [
+            'kind' => $this->catalogKind, 'name' => $this->catalogName, 'code' => $this->catalogCode ?: null,
+            'description' => $this->catalogDescription ?: null, 'image_url' => $this->catalogImageUrl ?: null,
+            'image_path' => $item?->image_path, 'compatible_models' => $this->catalogModels ?: null,
+            'category' => $this->catalogCategory ?: null, 'tags' => $this->catalogTags ?: null,
+            'price_toman' => $this->catalogPrice ?: null, 'stock' => $this->catalogStock ?: null,
+            'product_url' => $this->catalogProductUrl ?: null,
+            'tutorial_id' => $this->catalogTutorialId && KnowledgeTutorial::where('bot_id', $bot->id)->whereKey($this->catalogTutorialId)->exists() ? $this->catalogTutorialId : null,
+            'is_sample' => $this->catalogSample, 'active' => $this->active,
+        ], $item);
+        if ($this->catalogImage) {
+            $ext = strtolower($this->catalogImage->getClientOriginalExtension() ?: 'jpg');
+            $dir = storage_path('app/catalog-media/'.$saved->id);
+            @mkdir($dir, 0775, true);
+            copy($this->catalogImage->getRealPath(), $dir.'/original.'.$ext);
+            $saved->update(['image_path' => 'catalog-media/'.$saved->id.'/original.'.$ext, 'image_url' => null]);
+        }
+        $this->resetCatalogForm();
+        Notification::make()->title(__('media.catalog_saved'))->success()->send();
+    }
+
+    public function editCatalogItem(int $id): void
+    {
+        $item = CatalogItem::where('bot_id', $this->botId)->findOrFail($id);
+        $this->mode = 'catalog';
+        $this->editingCatalogId = $item->id;
+        $this->catalogKind = $item->kind;
+        $this->catalogName = $item->name;
+        $this->catalogCode = (string) $item->code;
+        $this->catalogDescription = (string) $item->description;
+        $this->catalogImageUrl = (string) $item->image_url;
+        $this->catalogModels = (string) $item->compatible_models;
+        $this->catalogCategory = (string) $item->category;
+        $this->catalogTags = (string) $item->tags;
+        $this->catalogPrice = $item->price_toman !== null ? (string) $item->price_toman : '';
+        $this->catalogStock = $item->stock !== null ? (string) $item->stock : '';
+        $this->catalogProductUrl = (string) $item->product_url;
+        $this->catalogTutorialId = $item->tutorial_id;
+        $this->catalogSample = $item->is_sample;
+        $this->active = $item->active;
+    }
+
+    public function deleteCatalogItem(int $id): void
+    {
+        app(CatalogManager::class)->delete(CatalogItem::where('bot_id', $this->botId)->findOrFail($id));
+        if ($this->editingCatalogId === $id) {
+            $this->resetCatalogForm();
+        }
+        Notification::make()->title(__('media.catalog_deleted'))->success()->send();
+    }
+
+    public function toggleCatalogItem(int $id): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $item = CatalogItem::where('bot_id', $bot->id)->findOrFail($id);
+        app(CatalogManager::class)->save($bot, $item->only(['kind', 'name', 'code', 'description', 'image_url', 'image_path', 'compatible_models', 'category', 'tags', 'price_toman', 'stock', 'product_url', 'tutorial_id', 'is_sample']) + ['active' => ! $item->active], $item);
+    }
+
+    public function importCatalog(): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'catalogImportKind' => 'required|in:part,product',
+            'catalogImportText' => 'nullable|string|max:500000',
+            'catalogImportFile' => 'nullable|file|mimes:csv,txt,xlsx|max:10240',
+        ]);
+        $text = $this->catalogImportText;
+        if ($this->catalogImportFile) {
+            $extracted = app(DocumentExtractor::class)->extract($this->catalogImportFile)['body'];
+            $text = trim($text.'
+'.$extracted);
+        }
+        $result = app(CatalogManager::class)->importText($bot, $text, $this->catalogImportKind, $this->catalogImportSample);
+        $this->reset(['catalogImportText', 'catalogImportFile']);
+        $this->catalogImportSample = false;
+        Notification::make()
+            ->title(__('media.catalog_imported', $result).($result['errors'] ? ' '.implode(' | ', array_slice($result['errors'], 0, 5)) : ''))
+            ->{($result['created'] + $result['updated']) ? 'success' : 'warning'}()->send();
+    }
+
+    private function resetCatalogForm(): void
+    {
+        $this->reset(['editingCatalogId', 'catalogName', 'catalogCode', 'catalogDescription', 'catalogImageUrl', 'catalogImage', 'catalogModels', 'catalogCategory', 'catalogTags', 'catalogPrice', 'catalogStock', 'catalogProductUrl', 'catalogTutorialId']);
+        $this->catalogKind = 'part';
+        $this->catalogSample = false;
+    }
+
+    public function getQas()
+    {
+        return $this->botId ? KnowledgeQa::where('bot_id', $this->botId)->with('sources')->latest('updated_at')->get() : collect();
+    }
+
+    public function getArticles()
+    {
+        return $this->botId ? KnowledgeArticle::where('bot_id', $this->botId)->with('sources')->latest('updated_at')->get() : collect();
+    }
+
+    public function saveQa(): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'qaQuestion' => 'required|string|max:1000',
+            'qaVariants' => 'nullable|string|max:3000',
+            'qaAnswer' => 'required|string|max:10000',
+            'qaCategory' => 'nullable|string|max:120',
+            'qaTags' => 'nullable|string|max:500',
+            'qaRelatedUrl' => 'nullable|url:https|max:2000',
+        ]);
+        $qa = $this->editingQaId ? KnowledgeQa::where('bot_id', $bot->id)->findOrFail($this->editingQaId) : null;
+        app(ContentManager::class)->saveQa($bot, [
+            'question' => $this->qaQuestion, 'variants' => $this->qaVariants ?: null,
+            'answer' => $this->qaAnswer, 'category' => $this->qaCategory ?: null,
+            'tags' => $this->qaTags ?: null, 'active' => $this->qaActive,
+            'related_url' => $this->qaRelatedUrl ?: null,
+        ], $qa);
+        $this->reset(['editingQaId', 'qaQuestion', 'qaVariants', 'qaAnswer', 'qaCategory', 'qaTags', 'qaRelatedUrl']);
+        $this->qaActive = true;
+        Notification::make()->title(__('media.qa_saved'))->success()->send();
+    }
+
+    public function editQa(int $id): void
+    {
+        $qa = KnowledgeQa::where('bot_id', $this->botId)->findOrFail($id);
+        $this->mode = 'qa';
+        $this->editingQaId = $qa->id;
+        $this->qaQuestion = $qa->question;
+        $this->qaVariants = (string) $qa->variants;
+        $this->qaAnswer = $qa->answer;
+        $this->qaCategory = (string) $qa->category;
+        $this->qaTags = (string) $qa->tags;
+        $this->qaRelatedUrl = (string) $qa->related_url;
+        $this->qaActive = $qa->active;
+    }
+
+    public function deleteQa(int $id): void
+    {
+        app(ContentManager::class)->deleteQa(KnowledgeQa::where('bot_id', $this->botId)->findOrFail($id));
+        Notification::make()->title(__('media.content_deleted'))->success()->send();
+    }
+
+    public function toggleQa(int $id): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $qa = KnowledgeQa::where('bot_id', $bot->id)->findOrFail($id);
+        app(ContentManager::class)->saveQa($bot, [
+            'question' => $qa->question, 'variants' => $qa->variants, 'answer' => $qa->answer,
+            'category' => $qa->category, 'tags' => $qa->tags, 'active' => ! $qa->active,
+            'related_article_id' => $qa->related_article_id,
+            'related_tutorial_id' => $qa->related_tutorial_id,
+            'related_url' => $qa->related_url,
+        ], $qa);
+    }
+
+    public function importQa(): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'qaImportText' => 'nullable|string|max:200000',
+            'qaImportFile' => 'nullable|file|mimes:txt,csv,xlsx|max:10240',
+        ]);
+        $text = $this->qaImportText;
+        if ($this->qaImportFile) {
+            $text .= "\n".app(DocumentExtractor::class)->extract($this->qaImportFile)['body'];
+        }
+        $count = app(ContentManager::class)->importQa($bot, $text);
+        $this->reset(['qaImportText', 'qaImportFile']);
+        Notification::make()->title(__('media.qa_imported').' '.$count)->{$count ? 'success' : 'warning'}()->send();
+    }
+
+    public function saveArticle(): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'articleTitle' => 'required|string|max:200',
+            'articleSummary' => 'nullable|string|max:3000',
+            'articleBody' => 'required|string|min:20|max:500000',
+            'articleCategory' => 'nullable|string|max:120',
+            'articleTags' => 'nullable|string|max:500',
+            'articleStatus' => 'required|in:draft,published',
+            'articleSlug' => 'nullable|string|max:200',
+            'articleExternalUrl' => 'nullable|url:https|max:2000',
+            'articleCover' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,svg|max:'.(config('legal.media.image_max_mb', 10) * 1024),
+        ]);
+        $article = $this->editingArticleId ? KnowledgeArticle::where('bot_id', $bot->id)->findOrFail($this->editingArticleId) : null;
+        $cover = $this->articleCover ? [
+            'path' => $this->articleCover->getRealPath(), 'mime' => $this->articleCover->getMimeType(),
+            'name' => $this->articleCover->getClientOriginalName(), 'type' => 'image',
+        ] : null;
+        app(ContentManager::class)->saveArticle($bot, [
+            'title' => $this->articleTitle, 'summary' => $this->articleSummary ?: null,
+            'body' => $this->articleBody, 'category' => $this->articleCategory ?: null,
+            'tags' => $this->articleTags ?: null, 'status' => $this->articleStatus,
+            'slug' => $this->articleSlug ?: null, 'external_url' => $this->articleExternalUrl ?: null,
+        ], $article, $cover);
+        $this->reset(['editingArticleId', 'articleTitle', 'articleSummary', 'articleBody', 'articleCategory', 'articleTags', 'articleSlug', 'articleExternalUrl', 'articleCover']);
+        $this->articleStatus = 'draft';
+        Notification::make()->title(__('media.article_saved'))->success()->send();
+    }
+
+    public function editArticle(int $id): void
+    {
+        $article = KnowledgeArticle::where('bot_id', $this->botId)->findOrFail($id);
+        $this->mode = 'article';
+        $this->editingArticleId = $article->id;
+        $this->articleTitle = $article->title;
+        $this->articleSummary = (string) $article->summary;
+        $this->articleBody = $article->body;
+        $this->articleCategory = (string) $article->category;
+        $this->articleTags = (string) $article->tags;
+        $this->articleStatus = $article->status;
+        $this->articleSlug = (string) $article->slug;
+        $this->articleExternalUrl = (string) $article->external_url;
+    }
+
+    public function deleteArticle(int $id): void
+    {
+        app(ContentManager::class)->deleteArticle(KnowledgeArticle::where('bot_id', $this->botId)->findOrFail($id));
+        Notification::make()->title(__('media.content_deleted'))->success()->send();
+    }
+
+    public function editMedia(int $id): void
+    {
+        $source = $this->sources()->findOrFail($id);
+        $this->editingMediaId = $id;
+        $this->editTitle = $source->title;
+        $this->editTags = (string) $source->manual_tags;
+        $this->editDescription = (string) $source->manual_description;
+    }
+
+    public function saveMediaEdit(): void
+    {
+        $source = $this->sources()->findOrFail($this->editingMediaId);
+        $this->validate(['editTitle' => 'required|string|max:200', 'editTags' => 'nullable|string|max:500', 'editDescription' => 'nullable|string|max:2000']);
+        $source->update(['title' => $this->editTitle, 'manual_tags' => $this->editTags ?: null, 'manual_description' => $this->editDescription ?: null]);
+        $this->editingMediaId = null;
+        IndexSource::schedule($source->fresh());
+        Notification::make()->title(__('media.media_added'))->success()->send();
+    }
+
+    public function addText(): void
+    {
+        LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'botId' => 'required|exists:legal_settings,id',
+            'textTitle' => 'required|string|max:200',
+            'textBody' => 'required|string|min:10|max:500000',
+        ], [], ['botId' => __('ui.knowledge_management.s1'), 'textTitle' => __('ui.knowledge_management.s5'), 'textBody' => __('ui.knowledge_management.s6')]);
+        $source = LegalSource::create([
+            'bot_id' => $this->botId, 'title' => $this->textTitle, 'url' => '',
+            'body' => $this->textBody, 'active' => $this->active, 'source_type' => 'text',
+            'content_hash' => hash('sha256', $this->textBody),
+        ]);
+        IndexSource::schedule($source);
+        $this->reset(['textTitle', 'textBody']);
+        Notification::make()->title(__('ui.knowledge_management.s7'))->success()->send();
+    }
+
+    public function addLink(): void
+    {
+        LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->validate([
+            'botId' => 'required|exists:legal_settings,id',
+            'linkUrl' => 'required|url:https|max:2000',
+        ], [], ['botId' => __('ui.knowledge_management.s1'), 'linkUrl' => __('ui.knowledge_management.s8')]);
+        try {
+            $page = app(KnowledgeSync::class)->fetchPage($this->linkUrl);
+        } catch (\Throwable $e) {
+            app(ErrorRecorder::class)->record('knowledge', $e, $this->botId ?: null, null, ['message' => __('ui.knowledge_management.s9')]);
+            Notification::make()->title(__('ui.knowledge_management.sync_failed'))->danger()->send();
+
+            return;
+        }
+        $source = LegalSource::updateOrCreate(
+            ['bot_id' => $this->botId, 'url' => $this->linkUrl],
+            ['title' => $page['title'], 'body' => $page['body'], 'active' => $this->active,
+                'source_type' => 'web', 'auto_sync' => true,
+                'content_hash' => hash('sha256', $page['body']), 'synced_at' => now()]
+        );
+        IndexSource::schedule($source->fresh());
+        $this->reset('linkUrl');
+        Notification::make()->title(__('ui.knowledge_management.s10').$page['title'].__('ui.knowledge_management.s11'))->success()->send();
+    }
+
+    public function syncSource(int $id): void
+    {
+        $source = $this->sources()->findOrFail($id);
+        if (! $source->url) {
+            Notification::make()->title(__('ui.knowledge_management.s12'))->warning()->send();
+
+            return;
+        }
+        try {
+            $changed = app(KnowledgeSync::class)->sync($source);
+            Notification::make()->title($changed ? __('ui.knowledge_management.s13') : __('ui.knowledge_management.s14'))->success()->send();
+        } catch (\Throwable $e) {
+            app(ErrorRecorder::class)->record('knowledge', $e, $this->botId ?: null, null, ['message' => __('ui.knowledge_management.s15'), 'source_id' => $source->id]);
+            Notification::make()->title(__('ui.knowledge_management.sync_failed'))->danger()->send();
+        }
+    }
+
+    public function askBot(): void
+    {
+        $this->validate(['botId' => 'required|exists:legal_settings,id', 'testQuestion' => 'required|string|max:500'],
+            [], ['botId' => __('ui.knowledge_management.s1'), 'testQuestion' => __('ui.knowledge_management.s16')]);
+        $bot = LegalSetting::visibleTo(auth()->user())->findOrFail($this->botId);
+        $this->testResult = app(LegalAnswer::class)->answer($this->testQuestion, true, $bot, null, 'panel-test');
+    }
+
+    public function reindex(int $id): void
+    {
+        $source = $this->sources()->findOrFail($id);
+        // A failed source resumes from its saved chunks; an explicit
+        // re-index of a healthy source starts fresh.
+        IndexSource::schedule($source, resume: $source->index_state === 'failed');
+        Notification::make()->title(__('ui.knowledge_management.s17').$source->title.__('ui.knowledge_management.s18'))->success()->send();
+    }
+
+    public function failedCount(): int
+    {
+        return $this->botId ? $this->sources()->where('index_state', 'failed')->count() : 0;
+    }
+
+    public function retryFailed(): void
+    {
+        $sources = $this->sources()->where('index_state', 'failed')->get();
+        foreach ($sources as $source) {
+            // Resume: keep chunks already embedded before the failure.
+            IndexSource::schedule($source, resume: true);
+        }
+        Notification::make()
+            ->title($sources->isEmpty() ? __('ui.knowledge_management.s19') : __('ui.knowledge_management.s20').$sources->count().__('ui.knowledge_management.s21'))
+            ->{$sources->isEmpty() ? 'warning' : 'success'}()->send();
+    }
+
+    public function saveEmbeddingTimeout(): void
+    {
+        abort_unless(auth()->user()->managesInstallation(), 403);
+        $this->validate(['embeddingTimeout' => 'required|integer|min:10|max:300'], [], ['embeddingTimeout' => __('ui.knowledge_management.s22')]);
+        AppSetting::put('embedding_timeout_seconds', (string) $this->embeddingTimeout);
+        Notification::make()->title(__('ui.knowledge_management.s23').$this->embeddingTimeout.__('ui.knowledge_management.s24'))->success()->send();
+    }
+
+    public function saveIndexerEngine(): void
+    {
+        abort_unless(auth()->user()->managesInstallation(), 403);
+        $this->validate(['indexerEngine' => 'required|in:laravel,python']);
+        AppSetting::put('indexer_engine', $this->indexerEngine);
+        Notification::make()->title(__('knowledge.engine_saved'))->success()->send();
+    }
+
+    public function testEmbedding(): void
+    {
+        $bot = LegalSetting::visibleTo(auth()->user())->with('embeddingService')->findOrFail($this->botId);
+        if (! $bot->embedding_model) {
+            $this->embeddingTest = ['ok' => false, 'message' => __('ui.knowledge_management.s25'), 'latency_ms' => 0];
+        } else {
+            $result = app(LlmAdminService::class)->testConnection($bot->embedding_provider ?: 'avalai', $bot->embeddingService);
+            $this->embeddingTest = $result + ['service' => $bot->embeddingService?->name ?: $bot->embedding_provider, 'model' => $bot->embedding_model];
+        }
+        Notification::make()->title(__('ui.knowledge_management.s26').$this->embeddingTest['message'])
+            ->{$this->embeddingTest['ok'] ? 'success' : 'danger'}()->send();
+    }
+
+    public function toggleActive(int $id): void
+    {
+        $source = $this->sources()->findOrFail($id);
+        $source->update(['active' => ! $source->active]);
+        IndexSource::schedule($source->fresh());
+    }
+
+    public function deleteSource(int $id): void
+    {
+        $this->sources()->findOrFail($id)->delete();
+        Notification::make()->title(__('ui.knowledge_management.s27'))->success()->send();
+    }
+
+    public function showChunks(int $id): void
+    {
+        $this->chunksSourceId = $this->chunksSourceId === $id ? null : $id;
+    }
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('ui.muchat.group_bot');
+    }
+}
