@@ -26,6 +26,14 @@ if [ ! -f .env ]; then cp .env.example .env; fi
 # Vazirmatn font ships as .b64 (text-only push channel); decode once.
 if [ ! -f public/fonts/vazir.woff2 ] && [ -f public/fonts/vazir.woff2.b64 ]; then base64 -d public/fonts/vazir.woff2.b64 > public/fonts/vazir.woff2 2>/dev/null || true; fi
 mkdir -p database/sqlite-data storage/logs vendor
+# Dev bind mount hides the image public/build behind the host tree; if the
+# host never ran `npm run build`, every @vite page (widget) 500s with
+# "Vite manifest not found". Restore the image build kept outside the bind
+# mount. A host build, when present, always wins (npm run dev workflow).
+if [ ! -f public/build/manifest.json ] && [ -f /opt/dadban-public-build/manifest.json ]; then
+  mkdir -p public/build
+  cp -a /opt/dadban-public-build/. public/build/ 2>/dev/null || true
+fi
 # Dev bind mount (docker-compose.dev.yml) can hide the image vendor/ behind
 # an empty named volume shared by app/queue/reverb/scheduler. When every
 # service ran `composer install` at once into that shared volume, the four
