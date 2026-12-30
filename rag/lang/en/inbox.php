@@ -18,4 +18,8 @@ return [
     'open' => 'Open',
     'pending' => 'Pending',
     'resolved' => 'Resolved',
+    'new_waiting' => 'New chat waiting for human support',
+    'waiting_count' => 'waiting in queue',
+    'enable_browser' => 'Enable browser notifications',
+    'summary' => 'Bot conversation summary for the operator',
 ];

@@ -190,6 +190,19 @@ class InboxManagement extends Page
         ], ['user_id'], ['available', 'last_seen_at', 'updated_at']);
     }
 
+    public function waitingCount(): int
+    {
+        return Consultation::whereIn('bot_id', $this->visibleBots()->select('id'))
+            ->where('state', 'waiting')->count();
+    }
+
+    public function handoffSummary(): ?string
+    {
+        $chat = $this->chat();
+
+        return $chat?->summary ?? $chat?->handoff_reason;
+    }
+
     public function threads()
     {
         if (! $this->getBot()) {

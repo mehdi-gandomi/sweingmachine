@@ -59,3 +59,15 @@ test('shield roles seeder creates ready roles', function () {
         $this->assertDatabaseHas('roles', ['name' => $role]);
     }
 });
+
+test('human handoff notifies operators and inbox shows waiting queue', function () {
+    $owner = User::factory()->create(['legal_admin' => true]);
+    $owner->ensureOrganization();
+    $chat = \App\Models\Consultation::create([
+        'owner' => 'customer', 'bot_id' => LegalSetting::sole()->id,
+        'title' => 'تسمه شل شده', 'state' => 'waiting', 'summary' => 'کاربر تسمه را تنظیم کرده و هنوز می‌لغزد.',
+    ]);
+    app(\App\Services\OperatorNotifier::class)->waiting($chat);
+    expect($owner->notifications()->count())->toBe(1);
+    $this->actingAs($owner)->get('/admin/inbox-management')->assertOk()->assertSee('در صف انتظار');
+});

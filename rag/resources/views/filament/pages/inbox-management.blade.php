@@ -21,6 +21,23 @@
 .support-inbox dadban-inbox{font-size:13px}
 @media(max-width:860px){.support-inbox .workspace{grid-template-columns:minmax(0,1fr)}.support-inbox .queue{max-height:27dvh}.support-inbox .dadban-card{padding:12px}}
 </style>
+<div wire:poll.5s class="dadban-card" dir="rtl" style="display:flex;gap:12px;align-items:center;justify-content:space-between">
+    <strong><span id="waiting-count">{{ $this->waitingCount() }}</span> {{ __('inbox.waiting_count') }}</strong>
+    <button type="button" class="dadban-btn" onclick="window.__enableOperatorNotify && window.__enableOperatorNotify()">{{ __('inbox.enable_browser') }}</button>
+</div>
+@if($this->handoffSummary())
+<div class="dadban-card" dir="rtl"><strong>{{ __('inbox.summary') }}</strong><p>{{ $this->handoffSummary() }}</p></div>
+@endif
+<script>
+(function(){let last=parseInt(document.getElementById('waiting-count')?.textContent||'0',10);
+window.__enableOperatorNotify=function(){if('Notification' in window)Notification.requestPermission();};
+function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();o.stop(c.currentTime+0.18);}catch(e){}}
+setInterval(function(){const el=document.getElementById('waiting-count');if(!el)return;const n=parseInt(el.textContent||'0',10);
+document.title=(n>0?'('+n+') ':'')+document.title.replace(/^\(\d+\) /,'');
+if(n>last){beep();if('Notification' in window&&Notification.permission==='granted')new Notification(@json(__('inbox.new_waiting')));}
+last=n;},3000);})();
+</script>
+
 <div dir="rtl" class="dadban-rtl support-inbox">
 @if($activeBot = $this->getBot())
 <div class="dadban-actions">

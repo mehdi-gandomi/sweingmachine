@@ -135,6 +135,7 @@ class WidgetController extends Controller
         if ($human && $chat->state === 'waiting' && ! $chat->operator_id) {
             app(InboxService::class)->handoffSummary($chat, __('ui.widget_controller.s2'));
             app(InboxService::class)->autoAssign($chat->fresh());
+            app(\App\Services\OperatorNotifier::class)->waiting($chat->fresh());
             $chat->refresh();
         }
         ChatSocket::publish($chat, $last - 1);
