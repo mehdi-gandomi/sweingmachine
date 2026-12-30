@@ -26,7 +26,7 @@ class ChannelGateway
             return (int) ($config['organization_id'] ?? 0) === $bot->organization_id ? $config : [];
         }
 
-        return $bot->id === 1 && $bot->organization?->slug === 'dadban' ? config('legal.channels.'.$channel, []) : [];
+        return $bot->id === 1 ? config('legal.channels.'.$channel, []) : [];
     }
 
     public function normalize(string $channel, array $payload): ?array

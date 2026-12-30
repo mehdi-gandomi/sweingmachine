@@ -123,7 +123,7 @@ test('assigned conversation cannot be claimed by another agent and resolved chat
     expect($chat->fresh()->resolved_at)->toBeNull()->and($chat->fresh()->priority)->toBe('urgent');
     Livewire::actingAs($other)->test(InboxManagement::class)->call('selectChat', $chat->id)->call('assignMe')->assertStatus(409);
     expect($chat->fresh()->operator_id)->toBe($this->agent->id);
-    $this->get('/admin/inbox-management?bot=1')->assertOk()->assertSee('dadban-inbox')->assertDontSee('wire:poll.5s');
+    $this->get('/admin/inbox-management?bot=1')->assertOk()->assertSee('dadban-inbox')->assertSee('wire:poll.5s');
 });
 
 test('handoff uses the latest ten messages', function () {

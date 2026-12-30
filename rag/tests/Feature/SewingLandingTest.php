@@ -7,12 +7,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-test('sewing landing renders rtl with a clear notice before the seeder runs', function () {
+test('sewing landing renders rtl with the default sewing bot widget', function () {
     $this->get('/sewing')->assertOk()
         ->assertSee('dir="rtl"', false)
         ->assertSee(__('sewing.title'))
-        ->assertSee(__('sewing.bot_missing_title'))
-        ->assertDontSee('/embed/', false);
+        ->assertSee('/embed/', false);
 });
 
 test('sewing landing loads the sewing bot widget script after seeding', function () {

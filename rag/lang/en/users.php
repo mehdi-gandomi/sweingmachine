@@ -14,4 +14,17 @@ return [
     'content_editor' => 'Content editor',
     'viewer' => 'Viewer',
     'help' => 'The admin creates users; there is no team invitation. Roles are managed with Filament Shield.',
+    'profile' => 'Operator profile',
+    'display_name' => 'Display name',
+    'avatar' => 'Operator photo',
+    'status' => 'Status',
+    'online' => 'Online',
+    'offline' => 'Offline',
+    'busy' => 'Busy',
+    'working_hours' => 'Working hours',
+    'working_days' => 'Working days',
+    'operator_welcome' => 'Operator welcome message',
+    'save_profile' => 'Save profile',
+    'profile_saved' => 'Operator profile saved.',
 ];
+

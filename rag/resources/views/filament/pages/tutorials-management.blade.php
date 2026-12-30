@@ -31,7 +31,7 @@
             @endforeach
         </section>
         <section class="dadban-card" style="display:grid;gap:12px">
-            <label>{{ __('content.title') }}<input wire:model="title" class="dadban-input"></label>
+            <label>{{ __('content.title') }}<input wire:model="formTitle" class="dadban-input"></label>
             <label>{{ __('content.description') }}<textarea wire:model="description" class="dadban-input" rows="4"></textarea></label>
             <label>{{ __('content.external_url') }}<input wire:model="externalUrl" class="dadban-input" dir="ltr"></label>
             <button type="button" wire:click="save" class="dadban-btn">{{ __('content.save') }}</button>

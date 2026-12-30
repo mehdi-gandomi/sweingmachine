@@ -27,7 +27,7 @@ class TutorialsManagement extends Page
 
     public ?int $editingId = null;
 
-    public string $title = '';
+    public string $formTitle = '';
 
     public string $description = '';
 
@@ -87,27 +87,27 @@ class TutorialsManagement extends Page
     {
         $tutorial = KnowledgeTutorial::where('bot_id', $this->bot()->id)->findOrFail($id);
         $this->editingId = $tutorial->id;
-        $this->title = $tutorial->title;
+        $this->formTitle = $tutorial->title;
         $this->description = (string) $tutorial->description;
         $this->externalUrl = (string) $tutorial->external_video_url;
     }
 
     public function save(): void
     {
-        $this->validate(['title' => 'required|string|max:300']);
+        $this->validate(['formTitle' => 'required|string|max:300']);
         $tutorial = $this->editingId
             ? KnowledgeTutorial::where('bot_id', $this->bot()->id)->findOrFail($this->editingId) : null;
         $steps = $tutorial
             ? $tutorial->steps->map(fn ($s) => ['title' => $s->title, 'body' => $s->body, 'safety' => $s->safety,
                 'video_start' => $s->video_start, 'video_end' => $s->video_end])->all()
-            : [['title' => $this->title, 'body' => $this->description ?: $this->title]];
+            : [['title' => $this->formTitle, 'body' => $this->description ?: $this->formTitle]];
         app(TutorialManager::class)->save($this->bot(), [
-            'title' => $this->title, 'description' => $this->description,
+            'title' => $this->formTitle, 'description' => $this->description,
             'active' => $tutorial?->active ?? true,
             'status' => $tutorial?->status ?? 'draft',
             'external_video_url' => $this->externalUrl ?: null,
         ], $steps, null, $tutorial);
-        $this->reset(['editingId', 'title', 'description', 'externalUrl']);
+        $this->reset(['editingId', 'formTitle', 'description', 'externalUrl']);
     }
 
     public function previewImport(): void

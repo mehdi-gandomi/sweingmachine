@@ -64,7 +64,7 @@ test('handoff invalidates late answers and isolates visitors', function () {
 });
 test('optional avalai only uses cited material', function () {
     config(['legal.providers.avalai.key' => 'test']);
-    LegalSetting::find(1)->update(['model' => 'test-model']);
+    LegalSetting::find(1)->update(['model' => 'test-model', 'dadras' => true]);
     Http::fake(['mcp.dadrasai.com/*' => Http::response(['result' => ['content' => [['text' => "1. نمونه\nبند نمونه\nمتن کامل: https://dadrasai.com/laws/123"]]]]), 'api.avalai.ir/*' => Http::response(['choices' => [['message' => ['content' => 'طبق متن [1]']]]])]);
     $url = '/api/widget/1';
     $this->withToken(str_repeat('d', 64));

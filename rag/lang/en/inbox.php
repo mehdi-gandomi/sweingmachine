@@ -22,4 +22,8 @@ return [
     'waiting_count' => 'waiting in queue',
     'enable_browser' => 'Enable browser notifications',
     'summary' => 'Bot conversation summary for the operator',
+    'visitor' => 'Visitor',
+    'channel' => 'Channel',
+    'tags' => 'Tags',
+    'created' => 'Started',
 ];

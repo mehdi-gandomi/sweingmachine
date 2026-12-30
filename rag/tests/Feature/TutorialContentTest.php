@@ -162,8 +162,8 @@ test('sewing seeder creates qa article and tutorial once', function () {
     $bot = app(SewingBotTemplate::class)->create($org);
     $again = app(SewingBotTemplate::class)->create($org);
     expect($again->id)->toBe($bot->id)
-        ->and(KnowledgeTutorial::where('bot_id', $bot->id)->count())->toBe(1)
-        ->and(KnowledgeArticle::where('bot_id', $bot->id)->count())->toBe(1)
+        ->and(KnowledgeTutorial::where('bot_id', $bot->id)->count())->toBe(3)
+        ->and(KnowledgeArticle::where('bot_id', $bot->id)->count())->toBe(3)
         ->and(KnowledgeQa::where('bot_id', $bot->id)->count())->toBe(3)
         ->and((bool) $bot->fresh()->access_qa)->toBeTrue()
         ->and((bool) $bot->fresh()->access_articles)->toBeTrue()

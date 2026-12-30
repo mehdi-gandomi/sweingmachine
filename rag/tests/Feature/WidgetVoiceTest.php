@@ -58,6 +58,7 @@ test('widget shows a typing indicator with robot avatar and animated dots', func
 
 test('widget voice defaults to local tinyasr and returns the transcript without storing or sending a message', function () {
     Queue::fake();
+    config(['legal.stt.tinyasr_url' => 'http://127.0.0.1:9093/transcribe']);
     Http::fake(['127.0.0.1:9093/*' => Http::response(['text' => 'وضعیت پرونده هزار و دویست و سی و چهار چیست؟'])]);
     $wav = widgetVoiceWavBytes();
 
@@ -119,6 +120,7 @@ test('widget voice with vajlabs selected but no key fails without creating a mes
 });
 
 test('widget voice empty transcript is rejected without creating a message', function () {
+    config(['legal.stt.tinyasr_url' => 'http://127.0.0.1:9093/transcribe']);
     Http::fake(['127.0.0.1:9093/*' => Http::response(['text' => '  '])]);
 
     $this->withToken(str_repeat('d', 64))

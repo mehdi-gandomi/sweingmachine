@@ -27,7 +27,7 @@ class ArticlesManagement extends Page
 
     public ?int $editingId = null;
 
-    public string $title = '';
+    public string $formTitle = '';
 
     public string $summary = '';
 
@@ -94,7 +94,7 @@ class ArticlesManagement extends Page
     {
         $article = KnowledgeArticle::where('bot_id', $this->bot()->id)->findOrFail($id);
         $this->editingId = $article->id;
-        $this->title = $article->title;
+        $this->formTitle = $article->title;
         $this->summary = (string) $article->summary;
         $this->body = $article->body;
         $this->externalUrl = (string) $article->external_url;
@@ -102,14 +102,14 @@ class ArticlesManagement extends Page
 
     public function save(): void
     {
-        $this->validate(['title' => 'required|string|max:300', 'body' => 'required|string|max:50000']);
+        $this->validate(['formTitle' => 'required|string|max:300', 'body' => 'required|string|max:50000']);
         $article = $this->editingId
             ? KnowledgeArticle::where('bot_id', $this->bot()->id)->findOrFail($this->editingId) : null;
         app(ContentManager::class)->saveArticle($this->bot(), [
-            'title' => $this->title, 'summary' => $this->summary, 'body' => $this->body,
+            'title' => $this->formTitle, 'summary' => $this->summary, 'body' => $this->body,
             'status' => $article?->status ?? 'draft', 'external_url' => $this->externalUrl ?: null,
         ], $article);
-        $this->reset(['editingId', 'title', 'summary', 'body', 'externalUrl']);
+        $this->reset(['editingId', 'formTitle', 'summary', 'body', 'externalUrl']);
     }
 
     public function previewImport(): void

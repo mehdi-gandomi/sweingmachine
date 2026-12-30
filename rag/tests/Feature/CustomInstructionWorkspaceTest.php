@@ -12,13 +12,13 @@ test('custom instruction is sent in system prompt with default guardrail', funct
     $bot = LegalSetting::find(1);
     $bot->update(['provider' => 'avalai', 'model' => 'test-model', 'stream' => false,
         'instructions' => 'با لحن صمیمی و کوتاه پاسخ بده.']);
-    $answer = app(ModelGateway::class)->chat($bot, 'سلام', [], 'user-1', fn () => null);
+    $answer = app(ModelGateway::class)->chat($bot, 'چطور سوزن چرخ را عوض کنم؟', [], 'user-1', fn () => null);
     expect($answer)->toBe('پاسخ');
     Http::assertSent(function ($request) {
         $system = $request['messages'][0]['content'] ?? '';
 
         return str_contains($system, 'با لحن صمیمی و کوتاه پاسخ بده.')
-            && str_contains($system, __('ui.model_gateway.s1'));
+            && str_contains($system, __('ui.model_gateway.general'));
     });
     $form = file_get_contents(app_path('Filament/Resources/LegalSettings/LegalSettingResource.php'));
     expect($form)->toContain("Textarea::make('instructions')")

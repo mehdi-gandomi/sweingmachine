@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 uses(RefreshDatabase::class);
 
 test('filament lists bots for the administrator', function () {
-    $this->actingAs(User::factory()->create(['legal_admin' => true]))->get('/admin/legal-settings')->assertOk()->assertSee('دادبان');
+    $this->actingAs(User::factory()->create(['legal_admin' => true]))->get('/admin/legal-settings')->assertOk()->assertSee('راهنمای چرخ خیاطی');
 });
 test('documents are embedded, retrieved by similarity, and removed when unpublished', function () {
     config(['legal.providers.avalai.key' => 'test']);

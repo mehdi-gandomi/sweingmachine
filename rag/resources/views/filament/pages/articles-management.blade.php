@@ -30,7 +30,7 @@
             @endforeach
         </section>
         <section class="dadban-card" style="display:grid;gap:12px">
-            <label>{{ __('content.title') }}<input wire:model="title" class="dadban-input"></label>
+            <label>{{ __('content.title') }}<input wire:model="formTitle" class="dadban-input"></label>
             <label>{{ __('content.summary') }}<input wire:model="summary" class="dadban-input"></label>
             <label>{{ __('content.body') }}<textarea wire:model="body" class="dadban-input" rows="8"></textarea></label>
             <label>{{ __('content.external_url') }}<input wire:model="externalUrl" class="dadban-input" dir="ltr"></label>

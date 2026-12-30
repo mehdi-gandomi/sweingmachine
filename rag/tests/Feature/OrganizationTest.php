@@ -12,7 +12,7 @@ test('existing bot is backfilled into the default organization', function () {
     $bot = LegalSetting::find(1);
 
     expect($bot->organization)->not->toBeNull()
-        ->and($bot->organization->slug)->toBe('dadban');
+        ->and($bot->organization->slug)->toBe('sewing-guide');
 });
 
 test('bots are isolated per organization', function () {

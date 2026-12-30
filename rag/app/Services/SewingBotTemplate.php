@@ -30,7 +30,9 @@ class SewingBotTemplate
     {
         $existing = LegalSetting::where('organization_id', $organization->id)->where('name', self::NAME)->first();
         if ($existing) {
-            $existing->update(['access_qa' => true, 'access_articles' => true, 'access_tutorials' => true, 'access_knowledge' => true]);
+            $existing->update(['business_name' => $existing->business_name ?: __('media.sample_business'), 'support_phone' => $existing->support_phone ?: __('media.sample_support'), 'instructions' => $existing->instructions ?: $this->instructions(), 'welcome' => $existing->welcome ?: __('media.sewing_welcome'), 'access_qa' => true, 'access_articles' => true, 'access_tutorials' => true, 'access_knowledge' => true]);
+            McpServer::where('name', 'like', '%دیجی‌کالا%')->whereNull('bot_id')->update(['bot_id' => $existing->id]);
+            $this->ensureTextSources($existing);
             $this->ensureMediaSources($existing);
             $this->ensureTutorial($existing);
             $this->ensureContentLibrary($existing);
@@ -64,7 +66,8 @@ class SewingBotTemplate
         ]);
         McpServer::where('name', 'like', '%دیجی‌کالا%')->whereNull('bot_id')
             ->update(['bot_id' => $bot->id]);
-        foreach ($this->textSources() as $source) {
+        $this->ensureTextSources($bot);
+        if (false) foreach ($this->textSources() as $source) {
             $record = LegalSource::create([
                 'bot_id' => $bot->id, 'title' => $source['title'], 'url' => '',
                 'body' => $source['body'], 'active' => true, 'source_type' => 'text',
@@ -80,6 +83,20 @@ class SewingBotTemplate
         $this->ensureCatalog($bot);
 
         return $bot;
+    }
+
+    private function ensureTextSources(LegalSetting $bot): void
+    {
+        foreach ($this->textSources() as $source) {
+            $record = LegalSource::firstOrCreate(
+                ['bot_id' => $bot->id, 'title' => $source['title'], 'source_type' => 'text'],
+                ['url' => '', 'body' => $source['body'], 'active' => true,
+                 'manual_tags' => 'نمونه، چرخ خیاطی', 'content_hash' => hash('sha256', $source['body'])]
+            );
+            if ($record->wasRecentlyCreated) {
+                IndexSource::schedule($record);
+            }
+        }
     }
 
     /** One complete sample tutorial: ordered steps with text, diagrams,
