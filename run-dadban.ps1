@@ -55,6 +55,6 @@ if (-not $SkipTests) {
 }
 
 Write-Host ""
-Write-Host "Starting Dadban: http://localhost:8077  (Reverb: 127.0.0.1:8087)" -ForegroundColor Green
-Start-Process "http://localhost:8077"
+Write-Host "Starting Dadban: http://localhost:8078  (Reverb: 127.0.0.1:8088)" -ForegroundColor Green
+Start-Process "http://localhost:8078"
 & "$Rag\chat-dev.cmd"

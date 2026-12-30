@@ -40,9 +40,9 @@ cd dadban
 powershell -ExecutionPolicy Bypass -File .\run-dadban.ps1
 ```
 
-اسکریپت پیش‌نیازها را چک می‌کند، `rag/.env` را از نمونه می‌سازد، وابستگی‌ها و مایگریشن و تست و بیلد را انجام می‌دهد و مرورگر را روی `http://localhost:8077` باز می‌کند. برای ردکردن تست‌ها: `.\run-dadban.ps1 -SkipTests`. فقط تست: `.\test-dadban.ps1`.
+اسکریپت پیش‌نیازها را چک می‌کند، `rag/.env` را از نمونه می‌سازد، وابستگی‌ها و مایگریشن و تست و بیلد را انجام می‌دهد و مرورگر را روی `http://localhost:8078` باز می‌کند. برای ردکردن تست‌ها: `.\run-dadban.ps1 -SkipTests`. فقط تست: `.\test-dadban.ps1`.
 
-سرویس‌ها: لندینگ و پنل روی 8077، Reverb روی 8087، صف پاسخ‌گویی همزمان با `rag/chat-dev.cmd`. در این حالت دیتابیس SQLite است و embedding به‌صورت JSON در همان جدول `knowledge_chunks` ذخیره و شباهت در PHP حساب می‌شود؛ دیتابیس برداری pgvector مخصوص حالت داکر است. Open WebUI و LightRAG جدا هستند (3090 و 3091) و برای شروع با AvalAI لازم نیستند.
+سرویس‌ها: لندینگ و پنل روی 8078، Reverb روی 8088، صف پاسخ‌گویی همزمان با `rag/chat-dev.cmd`. در این حالت دیتابیس SQLite است و embedding به‌صورت JSON در همان جدول `knowledge_chunks` ذخیره و شباهت در PHP حساب می‌شود؛ دیتابیس برداری pgvector مخصوص حالت داکر است. Open WebUI و LightRAG جدا هستند (3090 و 3091) و برای شروع با AvalAI لازم نیستند.
 
 ## حالت ۲: لوکال با داکر (پیشنهادی)
 
@@ -77,7 +77,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml build --no-cache
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 ```
 
-شش سرویس بالا می‌آید: `db` (PostgreSQL + افزونهٔ pgvector، دیتابیس برداری)، `redis` (صف، کش و سشن)، `app` روی 8077، `queue`، `reverb` روی 8087 و `scheduler`. مایگریشن هنگام بالا آمدن `app` خودکار اجرا می‌شود و افزونهٔ `vector` را فعال می‌کند؛ بقیهٔ سرویس‌ها منتظر سالم‌شدن دیتابیس می‌مانند. داده در volumeهای `dadban-pgdata` (دیتابیس و embeddingها) و `dadban-storage` (فایل‌ها) می‌ماند و با خاموش‌کردن کانتینر پاک نمی‌شود. توقف: `Ctrl+C` و بعد `docker compose down` (بدون `-v` تا داده بماند). پورت دیتابیس فقط روی `127.0.0.1:5432` باز است و با `DB_FORWARD_PORT` در `.env` ریشه عوض می‌شود.
+شش سرویس بالا می‌آید: `db` (PostgreSQL + افزونهٔ pgvector، دیتابیس برداری)، `redis` (صف، کش و سشن)، `app` روی 8078، `queue`، `reverb` روی 8088 و `scheduler`. مایگریشن هنگام بالا آمدن `app` خودکار اجرا می‌شود و افزونهٔ `vector` را فعال می‌کند؛ بقیهٔ سرویس‌ها منتظر سالم‌شدن دیتابیس می‌مانند. داده در volumeهای `dadban-pgdata` (دیتابیس و embeddingها) و `dadban-storage` (فایل‌ها) می‌ماند و با خاموش‌کردن کانتینر پاک نمی‌شود. توقف: `Ctrl+C` و بعد `docker compose down` (بدون `-v` تا داده بماند). پورت دیتابیس فقط روی `127.0.0.1:5433` باز است و با `DB_FORWARD_PORT` در `.env` ریشه عوض می‌شود.
 
 ### embedding کجا ذخیره می‌شود؟
 
@@ -170,7 +170,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 - ریبیلد فقط وقتی لازم است که `Dockerfile` یا `composer.json`/`composer.lock` یا افزونه‌های PHP عوض شوند: همان دستور بالا با `--build`.
 - هشدار سرعت ویندوز: bind mount از درایو NTFS (مثل `E:\`) می‌تواند کند باشد. اگر اذیت کرد، پروژه را داخل فایل‌سیستم WSL2 نگه دار (مسیر `\\wsl$\...`) و از همان‌جا compose را اجرا کن.
 
-### خطای سشن SQLite در داکر (500 روی localhost:8077)
+### خطای سشن SQLite در داکر (500 روی localhost:8078)
 
 اگر صفحه با خطای `Database file at path [/var/www/html/database/database.sqlite] does not exist` و کوئری روی جدول `sessions` باز شد، یعنی پروسس وب به‌جای PostgreSQL و Redis مقادیر بدون داکر (`DB_CONNECTION=sqlite` و `SESSION_DRIVER=database` در `rag/.env`) را خوانده است. علت در Laravel 13 این است که `php artisan serve` بدون `--no-reload` متغیرهای `environment:` فایل compose را از پروسس وب حذف می‌کند تا تغییرات `.env` را زنده بگیرد؛ مایگریشن و queue و reverb چون مستقیم اجرا می‌شوند درست کار می‌کنند و فقط وب خطا می‌دهد. کش کانفیگ قدیمی روی سیستم (`rag/bootstrap/cache/config.php`) هم همین اثر را دارد.
 
@@ -217,7 +217,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 
 ## چک‌لیست تست دستی کوتاه
 
-- [ ] لندینگ روی 8077 باز می‌شود و پنل مدیریت لاگین می‌شود.
+- [ ] لندینگ روی 8078 باز می‌شود و پنل مدیریت لاگین می‌شود.
 - [ ] یک ربات با AvalAI جواب می‌دهد و منبع را نشان می‌دهد؛ سؤال بی‌منبع را حدس نمی‌زند.
 - [ ] تحویل به اپراتور و پاسخ زندهٔ اپراتور کار می‌کند.
 - [ ] صندوق تیمی: تخصیص، وضعیت، برچسب و یادداشت داخلی.
@@ -295,7 +295,7 @@ pgAdmin در فایل جدا `docker-compose.pgadmin.yml` است و فقط رو�
 docker compose -f docker-compose.yml -f docker-compose.pgadmin.yml up pgadmin
 ```
 
-سپس `http://127.0.0.1:5050` را باز کن، با همان ایمیل و رمز وارد شو و سرور جدید با Host برابر `db`، پورت `5432`، دیتابیس و کاربر و رمز همان مقادیر `DB_DATABASE` و `DB_USERNAME` و `DB_PASSWORD` بساز. جایگزین سبک‌تر: DBeaver یا افزونهٔ PostgreSQL در VS Code با اتصال به `127.0.0.1:5432`.
+سپس `http://127.0.0.1:5050` را باز کن، با همان ایمیل و رمز وارد شو و سرور جدید با Host برابر `db`، پورت `5432`، دیتابیس و کاربر و رمز همان مقادیر `DB_DATABASE` و `DB_USERNAME` و `DB_PASSWORD` بساز. جایگزین سبک‌تر: DBeaver یا افزونهٔ PostgreSQL در VS Code با اتصال به `127.0.0.1:5433`.
 
 کوئری‌های نمونه در Query Tool:
 
@@ -331,7 +331,7 @@ from knowledge_chunks order by distance limit 5;
 php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
 ~~~
 
-آدرس ارسال داخل شبکهٔ Docker برابر reverb و آدرس اتصال مرورگر در نصب محلی 127.0.0.1 روی پورت 8087 است. برای دامنهٔ عمومی، REVERB_PUBLIC_HOST را در محیط Compose و REVERB_PUBLIC_PORT و REVERB_PUBLIC_SCHEME را در rag/.env مطابق پروکسی WebSocket تنظیم کنید. مثلاً برای TLS از 443 و https استفاده کنید. پس از تغییر متغیرها سرویس‌های مربوط را با همان فایل‌های Compose مجدداً ایجاد کنید. در ویندوز اجرای run-dadban.ps1 مقدارهای خالی کلید و رمز را تکمیل می‌کند.
+آدرس ارسال داخل شبکهٔ Docker برابر reverb و آدرس اتصال مرورگر در نصب محلی 127.0.0.1 روی پورت 8088 است. برای دامنهٔ عمومی، REVERB_PUBLIC_HOST را در محیط Compose و REVERB_PUBLIC_PORT و REVERB_PUBLIC_SCHEME را در rag/.env مطابق پروکسی WebSocket تنظیم کنید. مثلاً برای TLS از 443 و https استفاده کنید. پس از تغییر متغیرها سرویس‌های مربوط را با همان فایل‌های Compose مجدداً ایجاد کنید. در ویندوز اجرای run-dadban.ps1 مقدارهای خالی کلید و رمز را تکمیل می‌کند.
 
 آزمون test-dadban.ps1 شامل Pest، آزمون‌های Node برای ویجت و در صورت وجود Python آزمون محلی صدا است. آزمون اختصاصی pgvector در SQLite رد می‌شود. برای اجرای مجموعهٔ کامل فقط از پایگاه آزمایشی جداگانه استفاده کنید چون RefreshDatabase جداول پایگاه هدف را بازسازی می‌کند.
 

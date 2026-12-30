@@ -17,8 +17,9 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app php artisan db:seed --class=SewingMachineDemoSeeder
 docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app php artisan legal:admin you@example.com
 ```
-- لندینگ: http://localhost:8077/ و http://localhost:8077/sewing
-- پنل: http://localhost:8077/admin
+- لندینگ: http://localhost:8078/ و http://localhost:8078/sewing
+- پنل: http://localhost:8078/admin
+- پورت‌های هاست با دادبان تداخل ندارند (اپ 8078، ریورب 8088، دیتابیس 5433، ردیس 6380) و در `.env` ریشه با `APP_FORWARD_PORT` و `REVERB_FORWARD_PORT` و `DB_FORWARD_PORT` و `REDIS_FORWARD_PORT` قابل تغییرند.
 
 ## ویدیو، قطعه و محصول
 - هر آموزش در پنل «لینک ویدیوی آموزشی در سایت مشتری» و زمان شروع دارد؛ زمان شروع هر مرحله همان لینک را از ثانیهٔ مرتبط باز می‌کند. آپلود ویدیوی اصلی و ویدیوی هر مرحله جایگزین لینک خارجی است.
