@@ -50,6 +50,7 @@ class Organization extends Model
     {
         return (float) $this->usageEvents()
             ->where('created_at', '>=', $since)
+            ->where(fn ($q) => $q->whereNull('meta->key_owner')->orWhere('meta->key_owner', 'platform'))
             ->sum('cost');
     }
 }
