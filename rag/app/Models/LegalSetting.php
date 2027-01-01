@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class LegalSetting extends Model
 {
-    protected $fillable = ['temperature', 'stream', 'embedding_provider', 'embedding_model', 'provider', 'model', 'dadras', 'name', 'color', 'welcome', 'origins', 'instructions', 'enabled', 'organization_id', 'chat_service_id', 'embedding_service_id', 'show_sources', 'external_search', 'vision_provider', 'vision_model', 'vision_service_id', 'business_name', 'support_phone', 'access_qa', 'access_articles', 'access_tutorials', 'access_knowledge', 'access_categories'];
+    protected $fillable = ['temperature', 'stream', 'embedding_provider', 'embedding_model', 'provider', 'model', 'dadras', 'name', 'color', 'welcome', 'origins', 'instructions', 'enabled', 'organization_id', 'chat_service_id', 'embedding_service_id', 'show_sources', 'external_search', 'vision_provider', 'vision_model', 'vision_service_id', 'business_name', 'support_phone', 'access_qa', 'access_articles', 'access_tutorials', 'access_knowledge', 'access_categories', 'voice_glossary'];
 
     protected $casts = ['show_sources'=>'boolean','external_search'=>'boolean','dadras'=>'boolean','enabled'=>'boolean','access_qa'=>'boolean','access_articles'=>'boolean','access_tutorials'=>'boolean','access_knowledge'=>'boolean'];
 
