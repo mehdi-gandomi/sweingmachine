@@ -29,4 +29,6 @@ return [
     'load_error' => 'Loading conversations timed out or failed. Check the connection and services.',
     'retry' => 'Retry',
     'created' => 'Started',
+    'group_message' => 'WhatsApp group message',
+    'media_message' => 'WhatsApp media',
 ];
