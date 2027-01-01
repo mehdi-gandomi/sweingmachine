@@ -14,6 +14,8 @@ AvalAI، Hormouz (https://api.hormouz.net/v1)، OpenAI، سرویس سفارشی
 git clone https://github.com/mehdi-gandomi/sweingmachine.git
 cd sweingmachine
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+# همهٔ سرویس‌های اصلی با همین یک دستور بالا می‌آیند: app، queue، reverb، scheduler، vite، tinyasr، db و redis؛ نام سرویس ننویسید تا هیچ‌کدام جا نماند.
+docker compose -f docker-compose.yml -f docker-compose.dev.yml ps
 docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app php artisan db:seed --class=SewingMachineDemoSeeder
 docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app php artisan legal:admin you@example.com
 ```
