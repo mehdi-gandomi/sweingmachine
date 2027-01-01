@@ -48,7 +48,7 @@ return [
         'indexer_url' => env('INDEXER_URL', 'http://indexer:8091'),
         'indexer_fallback' => filter_var(env('INDEXER_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
         'engines' => [
-            'processing' => env('ENGINE_PROCESSING', 'python'),
+            'processing' => env('ENGINE_PROCESSING', 'auto'),
             'embedding' => env('ENGINE_EMBEDDING', 'python-provider'),
             'search' => env('ENGINE_SEARCH', 'python'),
             'mineru_enabled' => filter_var(env('MINERU_ENABLED', true), FILTER_VALIDATE_BOOLEAN),

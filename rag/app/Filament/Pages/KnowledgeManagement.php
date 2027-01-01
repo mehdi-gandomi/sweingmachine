@@ -452,6 +452,8 @@ class KnowledgeManagement extends Page
                     'active' => $this->active,
                     'source_type' => $extracted['type'],
                     'content_hash' => hash('sha256', $extracted['body']),
+                    'extraction_engine' => $extracted['engine_used'] ?? null,
+                    'extraction_reason' => $extracted['extraction_reason'] ?? null,
                 ]);
                 IndexSource::schedule($source);
                 $ok++;
